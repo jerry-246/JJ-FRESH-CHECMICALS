@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
 import {
   User,
   Branch,
@@ -22,28 +21,11 @@ import {
   StockAddition,
   SaleReturn,
 } from '../types';
-import {
-  users as seedUsers,
-  branches as seedBranches,
-  categories as seedCategories,
-  suppliers as seedSuppliers,
-  customers as seedCustomers,
-  products as seedProducts,
-  branchStocks as seedBranchStocks,
-  sales as seedSales,
-  stockTransfers as seedTransfers,
-  notifications as seedNotifications,
-  auditLogs as seedAuditLogs,
-  defaultSettings,
-  expenses as seedExpenses,
-  creditSales as seedCreditSales,
-  accountBalances as seedAccountBalances,
-  capitals as seedCapitals,
-  stockRequests as seedStockRequests,
-  stockAdditions as seedStockAdditions,
-} from '../data/seedData';
+import { defaultSettings } from '../data/seedData';
 import { api, clearApiTokens } from '../services/api';
 import { isSupabaseConfigured } from '../services/supabase';
+import { loadSession, saveSession, clearSession } from '../services/session';
+import { setAppCurrency } from '../data/seedData';
 
 const sync = (op: Promise<unknown>) => {
   if (isSupabaseConfigured) op.catch((e) => console.warn('Supabase sync failed:', e));
@@ -55,6 +37,7 @@ interface POSState {
   isAuthenticated: boolean;
   login: (username: string, password: string) => Promise<boolean>;
   logout: () => void;
+  refreshData: () => Promise<boolean>;
 
   // Data
   users: User[];
@@ -156,82 +139,71 @@ interface POSState {
   getUnreadNotificationCount: () => number;
 }
 
-export const useStore = create<POSState>()(
-  persist(
-    (set, get) => ({
-  // Initial Auth State
-  currentUser: null,
-  isAuthenticated: false,
+export const useStore = create<POSState>()((set, get) => ({
+  // Initial Auth State (from the persisted session only)
+  currentUser: (() => loadSession().currentUser)(),
+  isAuthenticated: (() => loadSession().isAuthenticated)(),
 
-  // Initial Data
-  users: seedUsers,
-  branches: seedBranches,
-  categories: seedCategories,
-  suppliers: seedSuppliers,
-  customers: seedCustomers,
-  products: seedProducts,
-  branchStocks: seedBranchStocks,
+  // Initial Data - empty until loaded from Supabase on login/boot
+  users: [],
+  branches: [],
+  categories: [],
+  suppliers: [],
+  customers: [],
+  products: [],
+  branchStocks: [],
   stockMovements: [],
-  sales: seedSales,
-  stockTransfers: seedTransfers,
-  notifications: seedNotifications,
-  auditLogs: seedAuditLogs,
+  sales: [],
+  stockTransfers: [],
+  notifications: [],
+  auditLogs: [],
   settings: defaultSettings,
-  expenses: seedExpenses,
-  creditSales: seedCreditSales,
-  accountBalances: seedAccountBalances,
-  capitals: seedCapitals,
-  stockRequests: seedStockRequests,
-  stockAdditions: seedStockAdditions,
+  expenses: [],
+  creditSales: [],
+  accountBalances: [],
+  capitals: [],
+  stockRequests: [],
+  stockAdditions: [],
 
   // Auth Actions
   login: async (username: string, password: string) => {
-    // First try the Django backend. If it is offline, fall back to local demo mode.
+    let user: User;
     try {
-      const user = await api.login(username, password);
+      user = await api.login(username, password);
       const data = await api.loadAll();
       set({ ...data, currentUser: user, isAuthenticated: true });
+      saveSession(user);
+      setAppCurrency(data.settings.currency);
       get().addAuditLog({
         id: `log-${Date.now()}`,
         action: 'login',
         module: 'auth',
-        description: `${user.firstName} ${user.lastName} logged in via backend`,
+        description: `${user.firstName} ${user.lastName} logged in`,
         userId: user.id,
         branchId: user.branchId || undefined,
         createdAt: new Date().toISOString(),
       });
       return true;
     } catch (error) {
-      console.warn('Backend login failed; using local fallback.', error);
+      console.warn('Login failed:', error);
+      return false;
     }
+  },
 
-    useStore.persist.rehydrate();
-    const { users, addAuditLog } = get();
-    const user = users.find((u) => u.username === username && u.password === password && u.isActive);
-
-    if (user) {
-      set({ currentUser: user, isAuthenticated: true });
-      addAuditLog({
-        id: `log-${Date.now()}`,
-        action: 'login',
-        module: 'auth',
-        description: `${user.firstName} ${user.lastName} logged in locally`,
-        userId: user.id,
-        branchId: user.branchId || undefined,
-        createdAt: new Date().toISOString(),
-      });
+  // Reload ALL data from Supabase and refresh the session user.
+  refreshData: async () => {
+    try {
+      const data = await api.loadAll();
+      const me = data.users.find((u) => u.id === get().currentUser?.id);
+      const updated = me || get().currentUser;
+      set({ ...data, currentUser: updated });
+      saveSession(updated);
+      setAppCurrency(data.settings.currency);
       return true;
+    } catch (e) {
+      console.warn('Cloud refresh failed:', e);
+      return false;
     }
-
-    addAuditLog({
-      id: `log-${Date.now()}`,
-      action: 'failed_login',
-      module: 'auth',
-      description: `Failed login attempt for username: ${username}`,
-      userId: 'unknown',
-      createdAt: new Date().toISOString(),
-    });
-    return false;
   },
 
   logout: () => {
@@ -247,8 +219,17 @@ export const useStore = create<POSState>()(
         createdAt: new Date().toISOString(),
       });
     }
+    clearSession();
     clearApiTokens();
-    set({ currentUser: null, isAuthenticated: false });
+    set({
+      currentUser: null,
+      isAuthenticated: false,
+      users: [], branches: [], categories: [], suppliers: [],
+      customers: [], products: [], branchStocks: [], stockMovements: [],
+      sales: [], stockTransfers: [], notifications: [], auditLogs: [],
+      settings: defaultSettings, expenses: [], creditSales: [],
+      accountBalances: [], capitals: [], stockRequests: [], stockAdditions: [],
+    });
   },
 
   // User Management
@@ -496,7 +477,8 @@ export const useStore = create<POSState>()(
 
   // Sale Management
   createSale: (sale) => {
-    const { updateBranchStock, addNotification, products, settings } = get();
+    const { updateBranchStock, addNotification, products, settings, branches } = get();
+    const branchName = branches.find((b) => b.id === sale.branchId)?.name || 'Branch';
     
     // Reduce stock for each item
     sale.items.forEach((item) => {
@@ -535,7 +517,7 @@ export const useStore = create<POSState>()(
             id: `notif-${Date.now()}`,
             type: 'out_of_stock',
             title: 'Out of Stock',
-            message: `${product.name} is out of stock at ${sale.branchId === 'branch-1' ? 'Masindi' : 'Iganga'} Shop`,
+            message: `${product.name} is out of stock at ${branchName} Shop`,
             branchId: sale.branchId,
             isRead: false,
             createdAt: new Date().toISOString(),
@@ -545,7 +527,7 @@ export const useStore = create<POSState>()(
             id: `notif-${Date.now() + 1}`,
             type: 'low_stock',
             title: 'Low Stock Alert',
-            message: `${product.name} is running low at ${sale.branchId === 'branch-1' ? 'Masindi' : 'Iganga'} Shop (${stock.quantity} units remaining)`,
+            message: `${product.name} is running low at ${branchName} Shop (${stock.quantity} units remaining)`,
             branchId: sale.branchId,
             isRead: false,
             createdAt: new Date().toISOString(),
@@ -655,6 +637,7 @@ export const useStore = create<POSState>()(
     set((state) => ({
       settings: { ...state.settings, ...newSettings },
     }));
+    setAppCurrency(get().settings.currency);
     sync(api.saveSettings(get().settings));
   },
 
@@ -855,43 +838,4 @@ export const useStore = create<POSState>()(
   getUnreadNotificationCount: () => {
     return get().notifications.filter((n) => !n.isRead).length;
   },
-}),
-    {
-      name: 'jj-fresh-pos-storage',
-      version: 3,
-      storage: createJSONStorage(() => localStorage),
-      // Persist session + data. Authentication is kept so refresh does not log you out.
-      partialize: (state) => ({
-        currentUser: state.currentUser,
-        isAuthenticated: state.isAuthenticated,
-        users: state.users,
-        branches: state.branches,
-        categories: state.categories,
-        suppliers: state.suppliers,
-        customers: state.customers,
-        products: state.products,
-        branchStocks: state.branchStocks,
-        stockMovements: state.stockMovements,
-        sales: state.sales,
-        stockTransfers: state.stockTransfers,
-        notifications: state.notifications,
-        auditLogs: state.auditLogs,
-        settings: state.settings,
-        expenses: state.expenses,
-        creditSales: state.creditSales,
-        accountBalances: state.accountBalances,
-        capitals: state.capitals,
-        stockRequests: state.stockRequests,
-        stockAdditions: state.stockAdditions,
-      }),
-      // Merge persisted state over initial seed state (persisted wins)
-      merge: (persistedState, currentState) => {
-        const persisted = (persistedState || {}) as Partial<POSState>;
-        return {
-          ...currentState,
-          ...persisted,
-        };
-      },
-    }
-  )
-);
+}));

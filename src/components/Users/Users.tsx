@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Plus, Edit2, UserCircle, X, Save, Shield, Eye, EyeOff } from 'lucide-react';
+import { Plus, Edit2, UserCircle, X, Save, Shield, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { User } from '../../types';
 
 export const Users: React.FC = () => {
-  const { users, branches, addUser, updateUser, deactivateUser } = useStore();
+  const { users, branches, addUser, updateUser, deactivateUser, currentUser } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -17,6 +17,21 @@ export const Users: React.FC = () => {
     role: 'cashier' as 'admin' | 'cashier',
     branchId: '',
   });
+
+  const handleResetPassword = (user: User) => {
+    const newPassword = window.prompt(
+      `Set a new password for ${user.username} (at least 4 characters):`
+    );
+    if (newPassword === null) return;
+    if (!newPassword || newPassword.length < 4) {
+      alert('Password must be at least 4 characters long.');
+      return;
+    }
+    if (window.confirm(`Reset the password for ${user.username}?`)) {
+      updateUser(user.id, { password: newPassword });
+      alert(`Password for ${user.username} has been reset.`);
+    }
+  };
 
   const openModal = (user?: User) => {
     if (user) {
@@ -158,6 +173,14 @@ export const Users: React.FC = () => {
                     </td>
                     <td className="px-4 py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
+                        <button
+                          onClick={() => handleResetPassword(user)}
+                          disabled={currentUser?.id === user.id}
+                          title={currentUser?.id === user.id ? 'Use Change Password from your profile' : 'Reset password'}
+                          className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded-lg"
+                        >
+                          <KeyRound size={16} />
+                        </button>
                         <button
                           onClick={() => openModal(user)}
                           className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, RotateCcw, Download } from 'lucide-react';
+import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, RotateCcw, Download, ImagePlus, Trash2 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { clearAllData } from '../../services/api';
+import { clearAllData, uploadProductImage } from '../../services/api';
 
 export const Settings: React.FC = () => {
   const { settings, updateSettings } = useStore();
@@ -9,6 +9,27 @@ export const Settings: React.FC = () => {
   const [saved, setSaved] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [backupDone, setBackupDone] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+
+  const handleLogoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLogo(true);
+    setUploadError('');
+    try {
+      const url = await uploadProductImage(file, `logo-${Date.now()}`);
+      setFormData({ ...formData, logoUrl: url });
+    } catch (err) {
+      console.error('Logo upload failed:', err);
+      setUploadError(
+        'Logo upload failed. Check your connection and that the Storage bucket is set up (run 0002_storage_product_images.sql).'
+      );
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,6 +45,7 @@ export const Settings: React.FC = () => {
     } catch (e) {
       console.warn('Cloud reset failed; continuing with local reset.', e);
     }
+    localStorage.removeItem('jj-fresh-session');
     localStorage.removeItem('jj-fresh-pos-storage');
     localStorage.removeItem('jj-fresh-pending-ops');
     window.location.reload();
@@ -48,9 +70,13 @@ export const Settings: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `jj-fresh-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `jj-fresh-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
+    document.body.appendChild(a);
     a.click();
+    a.remove();
     URL.revokeObjectURL(url);
+    setBackupDone(true);
+    setTimeout(() => setBackupDone(false), 4000);
   };
 
   return (
@@ -116,6 +142,49 @@ export const Settings: React.FC = () => {
                 />
               </div>
             </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Company Logo
+              </label>
+              <div className="flex items-center gap-4">
+                <label className="flex items-center gap-2 px-4 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-600 transition-colors">
+                  <ImagePlus size={18} className="text-slate-500" />
+                  <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                    {uploadingLogo ? 'Uploading...' : 'Upload Logo'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={uploadingLogo}
+                    onChange={handleLogoChange}
+                  />
+                </label>
+                {formData.logoUrl ? (
+                  <>
+                    <img
+                      src={formData.logoUrl}
+                      alt="Company logo"
+                      className="w-16 h-16 rounded-lg object-contain border border-slate-200 dark:border-slate-600 bg-white p-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, logoUrl: '' })}
+                      className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                      title="Remove logo"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </>
+                ) : (
+                  <p className="text-sm text-slate-400">No logo set — the business name will be used instead.</p>
+                )}
+              </div>
+              {uploadError && <p className="text-xs text-red-500 mt-1">{uploadError}</p>}
+              <p className="text-xs text-slate-400 mt-1">
+                Used on printed receipts and in the sidebar. Square images (e.g. 200x200px) work best.
+              </p>
+            </div>
           </div>
         </div>
 
@@ -180,10 +249,14 @@ export const Settings: React.FC = () => {
             <button
               type="button"
               onClick={handleBackup}
-              className="px-4 py-2 bg-slate-600 hover:bg-slate-700 text-white rounded-lg flex items-center gap-2 text-sm"
+              className={`px-4 py-2 text-white rounded-lg flex items-center gap-2 text-sm transition-colors ${
+                backupDone
+                  ? 'bg-green-500'
+                  : 'bg-slate-600 hover:bg-slate-700'
+              }`}
             >
               <Download size={16} />
-              Download Backup
+              {backupDone ? 'Downloaded!' : 'Download Backup'}
             </button>
           </div>
         </div>
@@ -235,7 +308,7 @@ export const Settings: React.FC = () => {
           <div className="mb-4">
             <p className="font-medium text-slate-800 dark:text-white mb-1">Reset All Data</p>
             <p className="text-sm text-slate-500 mb-3">
-              This will permanently delete ALL data from this device AND the cloud database (sales, expenses, stock, users, settings), then restore the demo data on next login. This action cannot be undone. Download a backup first.
+              This will permanently delete ALL data from the cloud database: sales, expenses, stock, users, settings, products and more. The database will be left empty — log in again to continue. This action cannot be undone. Download a backup first.
             </p>
           </div>
           {!showResetConfirm ? (

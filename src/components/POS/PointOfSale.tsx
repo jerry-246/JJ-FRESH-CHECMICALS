@@ -80,7 +80,7 @@ export const PointOfSale: React.FC = () => {
 
   const cartTotal = cart.reduce((sum, item) => {
     const itemTotal = item.product.sellingPrice * item.quantity - item.discount;
-    const vatAmount = (itemTotal * item.product.vatPercent) / 100;
+    const vatAmount = (itemTotal * settings.taxRate) / 100;
     return sum + itemTotal + vatAmount;
   }, 0);
 
@@ -93,7 +93,7 @@ export const PointOfSale: React.FC = () => {
 
   const cartVat = cart.reduce((sum, item) => {
     const itemTotal = item.product.sellingPrice * item.quantity - item.discount;
-    return sum + (itemTotal * item.product.vatPercent) / 100;
+    return sum + (itemTotal * settings.taxRate) / 100;
   }, 0);
 
   const addToCart = (product: Product) => {
@@ -170,15 +170,16 @@ export const PointOfSale: React.FC = () => {
     }
 
     const saleId = `sale-${Date.now()}`;
+    const saleBranch = branches.find((b) => b.id === activeBranchId);
     const sale = {
       id: saleId,
-      invoiceNumber: generateInvoiceNumber(activeBranchId),
+      invoiceNumber: generateInvoiceNumber(activeBranchId, saleBranch?.name),
       branchId: activeBranchId,
       customerId: selectedCustomer || undefined,
       userId: currentUser?.id || '',
       items: cart.map((item) => {
         const itemTotal = item.product.sellingPrice * item.quantity - item.discount;
-        const vatAmount = (itemTotal * item.product.vatPercent) / 100;
+        const vatAmount = (itemTotal * settings.taxRate) / 100;
         return {
           id: `si-${Date.now()}-${item.product.id}`,
           productId: item.product.id,
@@ -475,7 +476,7 @@ export const PointOfSale: React.FC = () => {
             )}
             {cartVat > 0 && (
               <div className="flex justify-between text-sm">
-                <span className="text-slate-500">VAT (18%)</span>
+                <span className="text-slate-500">VAT ({settings.taxRate}%)</span>
                 <span className="text-slate-800 dark:text-white">
                   {formatCurrency(cartVat)}
                 </span>
@@ -672,12 +673,22 @@ export const PointOfSale: React.FC = () => {
             {/* Receipt Content */}
             <div className="p-6" id="receipt">
               <div className="text-center mb-4">
+                {settings.logoUrl && (
+                  <img
+                    src={settings.logoUrl}
+                    alt="Company logo"
+                    className="mx-auto mb-2 h-16 w-auto object-contain"
+                  />
+                )}
                 <h2 className="text-xl font-bold">{settings.businessName || 'JJ Fresh Chemicals'}</h2>
                 {settings.businessAddress && (
                   <p className="text-xs text-slate-500">{settings.businessAddress}</p>
                 )}
                 {settings.businessPhone && (
                   <p className="text-xs text-slate-500">{settings.businessPhone}</p>
+                )}
+                {settings.businessEmail && (
+                  <p className="text-xs text-slate-500">{settings.businessEmail}</p>
                 )}
               </div>
 

@@ -27,6 +27,7 @@ export const defaultSettings: SystemSettings = {
   businessAddress: 'Plot 45, Kampala Road, Uganda',
   businessPhone: '+256 700 123456',
   businessEmail: 'info@jjfreshchemicals.ug',
+  logoUrl: '',
   taxRate: 18,
   currency: 'UGX',
   lowStockThreshold: 20,
@@ -933,8 +934,18 @@ export const auditLogs: AuditLog[] = [
 // ============================================
 // HELPER FUNCTIONS
 // ============================================
-export function generateInvoiceNumber(branchId: string): string {
-  const prefix = branchId === 'branch-1' ? 'MAS' : 'IGA';
+let appCurrency = 'UGX';
+
+// Update the currency used by formatCurrency (synced from Settings on login).
+export const setAppCurrency = (currency?: string) => {
+  appCurrency = (currency || 'UGX').trim() || 'UGX';
+};
+
+export const getAppCurrency = () => appCurrency;
+
+export function generateInvoiceNumber(branchId: string, branchName?: string): string {
+  const letters = (branchName || '').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
+  const prefix = letters || branchId.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'SHOP';
   const timestamp = Date.now().toString().slice(-5);
   return `INV-${prefix}-${timestamp}`;
 }
@@ -946,7 +957,7 @@ export function generateId(): string {
 export function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('en-UG', {
     style: 'currency',
-    currency: 'UGX',
+    currency: appCurrency,
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount);

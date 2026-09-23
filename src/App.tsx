@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { useStore } from './store/useStore';
 import { Login } from './components/Login/Login';
 import { Layout } from './components/Layout/Layout';
+import { supabase } from './services/supabase';
+import { flushPending } from './services/api';
 import { Dashboard } from './components/Dashboard/Dashboard';
 import { Products } from './components/Products/Products';
 import { Categories } from './components/Categories/Categories';
@@ -22,44 +24,63 @@ import { CapitalAccount } from './components/Capital/CapitalAccount';
 import { StockRequests } from './components/Stock/StockRequests';
 import { StockApproval } from './components/Stock/StockApproval';
 
+// Pages only administrators may open (must match the sidebar guards; enforced
+// here too so editing ?page=... cannot bypass role checks).
+const ADMIN_ONLY_PAGES = new Set([
+  'stock', 'stock-approval', 'capital', 'transfers', 'credits',
+  'reports', 'users', 'audit', 'settings',
+]);
+
 function App() {
-  const { isAuthenticated } = useStore();
+  const { isAuthenticated, currentUser, refreshData } = useStore();
+  const isAdmin = currentUser?.role === 'admin';
   const [activePage, setActivePage] = useState(() => {
     const page = new URLSearchParams(window.location.search).get('page');
     return page || 'dashboard';
   });
 
-  // ===== CROSS-TAB SYNCHRONIZATION =====
-  // Listen to localStorage changes from other tabs/windows
-  // and refresh data in real-time when sales/expenses are added elsewhere
+  // Cloud sync: load fresh DB data on boot (when a session is restored), then
+  // poll periodically and merge Supabase realtime change events. Replays any
+  // writes that failed while offline.
   useEffect(() => {
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === 'jj-fresh-pos-storage' && e.newValue) {
-        // Force the store to rehydrate from the latest localStorage data
-        useStore.persist.rehydrate();
+    if (!isAuthenticated) return;
+    let busy = false;
+    const refresh = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        await Promise.all([refreshData(), flushPending()]);
+      } finally {
+        busy = false;
       }
     };
 
-    window.addEventListener('storage', handleStorageChange);
+    refresh();
 
-    // Also poll for changes every 3 seconds as a fallback
-    // This ensures HQ sees branch updates and vice versa
-    const interval = setInterval(() => {
-      useStore.persist.rehydrate();
-    }, 3000);
+    const interval = setInterval(refresh, 15000);
+
+    const channel = supabase
+      .channel('data-sync')
+      .on('postgres_changes', { event: '*', schema: 'public' }, () => {
+        void refresh();
+      })
+      .subscribe();
 
     return () => {
-      window.removeEventListener('storage', handleStorageChange);
       clearInterval(interval);
+      supabase.removeChannel(channel);
     };
-  }, []);
+  }, [isAuthenticated, refreshData]);
 
   if (!isAuthenticated) {
     return <Login />;
   }
 
+  // Cashiers get the dashboard even if they tamper with ?page=.
+  const resolvedPage = isAdmin || !ADMIN_ONLY_PAGES.has(activePage) ? activePage : 'dashboard';
+
   const renderPage = () => {
-    switch (activePage) {
+    switch (resolvedPage) {
       case 'dashboard':
         return <Dashboard />;
       case 'pos':
@@ -104,7 +125,7 @@ function App() {
   };
 
   return (
-    <Layout activePage={activePage} onPageChange={setActivePage}>
+    <Layout activePage={resolvedPage} onPageChange={setActivePage}>
       {renderPage()}
     </Layout>
   );

@@ -300,6 +300,7 @@ export interface SystemSettings {
   businessAddress: string;
   businessPhone: string;
   businessEmail: string;
+  logoUrl: string;
   taxRate: number;
   currency: string;
   lowStockThreshold: number;

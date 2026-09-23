@@ -161,6 +161,19 @@ export const clearAllData = async () => {
   localStorage.removeItem(PENDING_KEY);
 };
 
+/** Upload a product image to Supabase Storage and return its public URL. */
+export const uploadProductImage = async (file: File, key: string): Promise<string> => {
+  guardConfigured();
+  const extension = (file.name.split('.').pop() || 'png').replace(/[^a-zA-Z0-9]/g, '');
+  const path = `products/${key}-${Date.now()}.${extension}`;
+  const { error } = await supabase.storage
+    .from('product-images')
+    .upload(path, file, { upsert: true, contentType: file.type });
+  if (error) throw error;
+  const { data } = supabase.storage.from('product-images').getPublicUrl(path);
+  return data.publicUrl;
+};
+
 // ---------- Mappers: app <-> db (snake_case) ----------
 
 const userToDb = (u: User, passwordHash?: string) => {
@@ -232,9 +245,9 @@ const notificationFromDb = (n: any): Notification => ({ id: String(n.id), type: 
 
 const auditToDb = (a: AuditLog) => ({ id: a.id, action: a.action, module: a.module, description: a.description, user_id: a.userId, branch_id: a.branchId || null, ip_address: a.ipAddress || null, metadata: a.metadata || null, created_at: a.createdAt });
 const auditFromDb = (a: any): AuditLog => ({ id: String(a.id), action: a.action, module: a.module, description: a.description, userId: String(a.user_id || ''), branchId: a.branch_id || undefined, ipAddress: a.ip_address || undefined, metadata: a.metadata || undefined, createdAt: a.created_at });
+const settingsToDb = (s: SystemSettings) => ({ id: 'settings-1', business_name: s.businessName, business_address: s.businessAddress, business_phone: s.businessPhone, business_email: s.businessEmail, logo_url: s.logoUrl, tax_rate: s.taxRate, currency: s.currency, low_stock_threshold: s.lowStockThreshold, receipt_footer: s.receiptFooter });
 
-const settingsToDb = (s: SystemSettings) => ({ id: 'settings-1', business_name: s.businessName, business_address: s.businessAddress, business_phone: s.businessPhone, business_email: s.businessEmail, tax_rate: s.taxRate, currency: s.currency, low_stock_threshold: s.lowStockThreshold, receipt_footer: s.receiptFooter });
-const settingsFromDb = (s: any): SystemSettings => ({ businessName: s.business_name, businessAddress: s.business_address || '', businessPhone: s.business_phone || '', businessEmail: s.business_email || '', taxRate: Number(s.tax_rate || 0), currency: s.currency, lowStockThreshold: Number(s.low_stock_threshold || 0), receiptFooter: s.receipt_footer || '' });
+const settingsFromDb = (s: any): SystemSettings => ({ businessName: s.business_name, businessAddress: s.business_address || '', businessPhone: s.business_phone || '', businessEmail: s.business_email || '', logoUrl: s.logo_url || '', taxRate: Number(s.tax_rate || 0), currency: s.currency, lowStockThreshold: Number(s.low_stock_threshold || 0), receiptFooter: s.receipt_footer || '' });
 
 const expenseToDb = (e: Expense) => ({ id: e.id, branch_id: e.branchId, category: e.category, description: e.description, amount: e.amount, date: e.date, recorded_by: e.recordedBy || null, created_at: e.createdAt });
 const expenseFromDb = (e: any): Expense => ({ id: String(e.id), branchId: String(e.branch_id), category: e.category, description: e.description || '', amount: Number(e.amount), date: e.date, recordedBy: e.recorded_by ? String(e.recorded_by) : '', createdAt: e.created_at });

@@ -5,17 +5,28 @@ import { formatCurrency } from '../../data/seedData';
 import { exportToExcel, exportToPDF, formatCurrencyExport, ReportData } from '../../utils/exportReports';
 
 export const Reports: React.FC = () => {
-  const { sales, creditSales, products, branchStocks, branches, expenses, customers, getUserById } = useStore();
+  const { sales, creditSales, products, branchStocks, branches, expenses, customers, getUserById, refreshData, settings } = useStore();
   const [reportType, setReportType] = useState('sales');
   const [dateRange, setDateRange] = useState({ start: '', end: '' });
   const [branchFilter, setBranchFilter] = useState('all');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshMsg, setRefreshMsg] = useState('');
   const lastCreditSalesCount = useRef(creditSales.length);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    setRefreshMsg('');
+    const ok = await refreshData();
+    setRefreshing(false);
+    setRefreshMsg(ok ? '✓ Data refreshed' : 'Refresh failed - try again');
+    setTimeout(() => setRefreshMsg(''), 3000);
+  };
 
   // Force refresh when report type changes to 'credit'
   useEffect(() => {
     if (reportType === 'credit') {
-      useStore.persist.rehydrate();
+      refreshData();
       setRefreshKey(prev => prev + 1);
     }
   }, [reportType]);
@@ -402,11 +413,11 @@ export const Reports: React.FC = () => {
   };
 
   const handleExportExcel = () => {
-    exportToExcel(buildReportData());
+    exportToExcel({ ...buildReportData(), company: settings });
   };
 
   const handleExportPDF = () => {
-    exportToPDF(buildReportData());
+    exportToPDF({ ...buildReportData(), company: settings });
   };
 
   return (
@@ -425,30 +436,39 @@ export const Reports: React.FC = () => {
           <p className="text-slate-500">View business analytics and reports</p>
         </div>
         {/* Refresh & Download Buttons */}
-        <div className="flex gap-2">
-          <button
-            onClick={() => useStore.persist.rehydrate()}
-            className="flex items-center gap-2 px-3 py-2 bg-slate-600 hover:bg-slate-700 text-white rounded-lg transition-colors text-sm"
-            title="Refresh data"
-          >
-            🔄 Refresh
-          </button>
-          <button
-            onClick={handleExportExcel}
-            className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors shadow-sm"
-            title="Download as Excel (CSV)"
-          >
-            <FileSpreadsheet size={18} />
-            <span className="hidden sm:inline">Excel</span>
-          </button>
-          <button
-            onClick={handleExportPDF}
-            className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors shadow-sm"
-            title="Download as PDF"
-          >
-            <FileText size={18} />
-            <span className="hidden sm:inline">PDF</span>
-          </button>
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex gap-2">
+            <button
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="flex items-center gap-2 px-3 py-2 bg-slate-600 hover:bg-slate-700 disabled:bg-slate-400 text-white rounded-lg transition-colors text-sm"
+              title="Refresh data"
+            >
+              <span className={`inline-block ${refreshing ? 'animate-spin' : ''}`}>🔄</span>
+              {refreshing ? 'Refreshing...' : 'Refresh'}
+            </button>
+            <button
+              onClick={handleExportExcel}
+              className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors shadow-sm"
+              title="Download as Excel (CSV)"
+            >
+              <FileSpreadsheet size={18} />
+              <span className="hidden sm:inline">Excel</span>
+            </button>
+            <button
+              onClick={handleExportPDF}
+              className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors shadow-sm"
+              title="Download as PDF"
+            >
+              <FileText size={18} />
+              <span className="hidden sm:inline">PDF</span>
+            </button>
+          </div>
+          {refreshMsg && (
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              {refreshMsg}
+            </span>
+          )}
         </div>
       </div>
 

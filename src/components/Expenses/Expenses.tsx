@@ -1,0 +1,292 @@
+import React, { useState, useMemo } from 'react';
+import { Plus, Edit2, Trash2, X, Save } from 'lucide-react';
+import { useStore } from '../../store/useStore';
+import { formatCurrency } from '../../data/seedData';
+import { Expense } from '../../types';
+
+export const Expenses: React.FC = () => {
+  const { expenses, branches, currentUser, addExpense, updateExpense, deleteExpense } = useStore();
+  const [showModal, setShowModal] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [branchFilter, setBranchFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState('');
+  const [formData, setFormData] = useState({
+    branchId: currentUser?.branchId || 'branch-1',
+    category: '',
+    description: '',
+    amount: 0,
+    date: new Date().toISOString().split('T')[0],
+  });
+
+  const expenseCategories = [
+    'Rent', 'Utilities', 'Salary', 'Transport', 'Supplies', 'Maintenance', 'Marketing', 'Other'
+  ];
+
+  const isAdmin = currentUser?.role === 'admin';
+
+  const filteredExpenses = useMemo(() => {
+    return expenses.filter((expense) => {
+      const matchesBranch = branchFilter === 'all' || expense.branchId === branchFilter;
+      const matchesDate = !dateFilter || expense.date === dateFilter;
+      const matchesUserBranch = isAdmin || expense.branchId === currentUser?.branchId;
+      return matchesBranch && matchesDate && matchesUserBranch;
+    }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [expenses, branchFilter, dateFilter, isAdmin, currentUser]);
+
+  const totalExpenses = useMemo(() => {
+    return filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
+  }, [filteredExpenses]);
+
+  const expensesByCategory = useMemo(() => {
+    const byCategory: Record<string, number> = {};
+    filteredExpenses.forEach((e) => {
+      byCategory[e.category] = (byCategory[e.category] || 0) + e.amount;
+    });
+    return Object.entries(byCategory).sort(([, a], [, b]) => b - a);
+  }, [filteredExpenses]);
+
+  const openModal = (expense?: Expense) => {
+    if (expense) {
+      setEditingExpense(expense);
+      setFormData({
+        branchId: expense.branchId,
+        category: expense.category,
+        description: expense.description,
+        amount: expense.amount,
+        date: expense.date,
+      });
+    } else {
+      setEditingExpense(null);
+      setFormData({
+        branchId: currentUser?.branchId || 'branch-1',
+        category: '',
+        description: '',
+        amount: 0,
+        date: new Date().toISOString().split('T')[0],
+      });
+    }
+    setShowModal(true);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editingExpense) {
+      updateExpense(editingExpense.id, formData);
+    } else {
+      addExpense({
+        ...formData,
+        id: `exp-${Date.now()}`,
+        recordedBy: currentUser?.id || '',
+        createdAt: new Date().toISOString(),
+      });
+    }
+    setShowModal(false);
+  };
+
+  return (
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 className="text-xl md:text-2xl font-bold text-slate-800 dark:text-white">Expenses</h2>
+          <p className="text-slate-500 text-sm">{filteredExpenses.length} expenses recorded</p>
+        </div>
+        <button
+          onClick={() => openModal()}
+          className="flex items-center justify-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors"
+        >
+          <Plus size={18} />
+          Add Expense
+        </button>
+      </div>
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+          <p className="text-xs md:text-sm text-slate-500">Total Expenses</p>
+          <p className="text-xl md:text-2xl font-bold text-red-600">{formatCurrency(totalExpenses)}</p>
+        </div>
+        {expensesByCategory.slice(0, 3).map(([category, amount]) => (
+          <div key={category} className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+            <p className="text-xs md:text-sm text-slate-500">{category}</p>
+            <p className="text-lg md:text-xl font-bold text-slate-800 dark:text-white">{formatCurrency(amount)}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Filters */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+        <div className="flex flex-col sm:flex-row gap-3">
+          {isAdmin && (
+            <select
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm"
+            >
+              <option value="all">All Branches</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          )}
+          <input
+            type="date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm"
+          />
+        </div>
+      </div>
+
+      {/* Expenses Table */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 dark:bg-slate-700/50">
+              <tr>
+                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
+                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Branch</th>
+                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Category</th>
+                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Description</th>
+                <th className="px-3 md:px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Amount</th>
+                <th className="px-3 md:px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+              {filteredExpenses.map((expense) => {
+                const branch = branches.find((b) => b.id === expense.branchId);
+                return (
+                  <tr key={expense.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
+                    <td className="px-3 md:px-4 py-3 text-slate-600 dark:text-slate-400">
+                      {new Date(expense.date).toLocaleDateString()}
+                    </td>
+                    <td className="px-3 md:px-4 py-3 text-slate-600 dark:text-slate-400">
+                      {branch?.name?.replace(' Shop', '') || '-'}
+                    </td>
+                    <td className="px-3 md:px-4 py-3">
+                      <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300">
+                        {expense.category}
+                      </span>
+                    </td>
+                    <td className="px-3 md:px-4 py-3 text-slate-600 dark:text-slate-400 max-w-xs truncate">
+                      {expense.description}
+                    </td>
+                    <td className="px-3 md:px-4 py-3 text-right font-medium text-red-600">
+                      {formatCurrency(expense.amount)}
+                    </td>
+                    <td className="px-3 md:px-4 py-3 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => openModal(expense)}
+                          className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                        >
+                          <Edit2 size={14} />
+                        </button>
+                        <button
+                          onClick={() => deleteExpense(expense.id)}
+                          className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Add/Edit Modal */}
+      {showModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-md">
+            <div className="p-4 md:p-6 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg md:text-xl font-semibold text-slate-800 dark:text-white">
+                  {editingExpense ? 'Edit Expense' : 'Add Expense'}
+                </h3>
+                <button onClick={() => setShowModal(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  <X size={20} className="text-slate-400" />
+                </button>
+              </div>
+            </div>
+            <form onSubmit={handleSubmit} className="p-4 md:p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Branch *</label>
+                <select
+                  required
+                  value={formData.branchId}
+                  onChange={(e) => setFormData({ ...formData, branchId: e.target.value })}
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                  disabled={!isAdmin}
+                >
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>{b.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Category *</label>
+                <select
+                  required
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                >
+                  <option value="">Select Category</option>
+                  {expenseCategories.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Description *</label>
+                <input
+                  type="text"
+                  required
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  placeholder="Enter expense description"
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Amount (UGX) *</label>
+                  <input
+                    type="number"
+                    required
+                    min="0"
+                    value={formData.amount}
+                    onChange={(e) => setFormData({ ...formData, amount: Number(e.target.value) })}
+                    className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={formData.date}
+                    onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                    className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  Cancel
+                </button>
+                <button type="submit" className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg flex items-center gap-2">
+                  <Save size={18} />
+                  {editingExpense ? 'Update' : 'Add'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

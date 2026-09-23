@@ -1,0 +1,400 @@
+// ============================================
+// Multi-Branch POS & Inventory System Types
+// ============================================
+
+// User and Authentication Types
+export type UserRole = 'admin' | 'cashier';
+
+export interface User {
+  id: string;
+  username: string;
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  role: UserRole;
+  branchId: string | null; // null for admin
+  isActive: boolean;
+  createdAt: string;
+  lastLogin?: string;
+  avatar?: string;
+}
+
+export interface AuthState {
+  user: User | null;
+  isAuthenticated: boolean;
+  login: (username: string, password: string) => boolean;
+  logout: () => void;
+}
+
+// Branch Types
+export interface Branch {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  manager: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+// Product Category Types
+export interface Category {
+  id: string;
+  name: string;
+  description: string;
+  isActive: boolean;
+}
+
+// Supplier Types
+export interface Supplier {
+  id: string;
+  name: string;
+  contactPerson: string;
+  phone: string;
+  email: string;
+  address: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+// Customer Types
+export interface Customer {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string;
+  address?: string;
+  creditBalance: number;
+  totalPurchases: number;
+  createdAt: string;
+  isActive: boolean;
+}
+
+// Product Types
+export interface Product {
+  id: string;
+  name: string;
+  sku: string;
+  barcode: string;
+  categoryId: string;
+  supplierId: string;
+  description: string;
+  buyingPrice: number;
+  sellingPrice: number;
+  vatPercent: number;
+  minimumStock: number;
+  expiryDate?: string;
+  imageUrl?: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+// Branch Stock Types
+export interface BranchStock {
+  id: string;
+  productId: string;
+  branchId: string;
+  quantity: number;
+  lastUpdated: string;
+}
+
+// Stock Movement Types
+export type StockMovementType = 
+  | 'sale' 
+  | 'return' 
+  | 'adjustment' 
+  | 'transfer_in' 
+  | 'transfer_out' 
+  | 'manual_add' 
+  | 'manual_reduce' 
+  | 'initial';
+
+export interface StockMovement {
+  id: string;
+  productId: string;
+  branchId: string;
+  movementType: StockMovementType;
+  quantity: number;
+  previousStock: number;
+  newStock: number;
+  reason: string;
+  userId: string;
+  referenceId?: string; // Sale ID, Transfer ID, etc.
+  createdAt: string;
+}
+
+// Stock Transfer Types
+export type TransferStatus = 'pending' | 'completed' | 'cancelled';
+
+export interface StockTransfer {
+  id: string;
+  fromBranchId: string;
+  toBranchId: string;
+  items: TransferItem[];
+  status: TransferStatus;
+  notes: string;
+  createdBy: string;
+  createdAt: string;
+  completedAt?: string;
+}
+
+export interface TransferItem {
+  productId: string;
+  quantity: number;
+  receivedQuantity?: number;
+}
+
+// Sale Types
+export type PaymentMethod = 'cash' | 'mobile_money' | 'bank' | 'credit';
+
+export interface SaleItem {
+  id: string;
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  vatAmount: number;
+  total: number;
+}
+
+export interface Sale {
+  id: string;
+  invoiceNumber: string;
+  branchId: string;
+  customerId?: string;
+  userId: string;
+  items: SaleItem[];
+  subtotal: number;
+  totalDiscount: number;
+  totalVat: number;
+  totalAmount: number;
+  amountPaid: number;
+  balance: number;
+  paymentMethod: PaymentMethod;
+  profit: number;
+  createdAt: string;
+  isReturned: boolean;
+  returnId?: string;
+}
+
+// Return Types
+export interface SaleReturn {
+  id: string;
+  saleId: string;
+  branchId: string;
+  items: ReturnItem[];
+  reason: string;
+  totalRefund: number;
+  processedBy: string;
+  createdAt: string;
+}
+
+export interface ReturnItem {
+  saleItemId: string;
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+  refundAmount: number;
+}
+
+// Notification Types
+export type NotificationType = 
+  | 'low_stock' 
+  | 'out_of_stock' 
+  | 'large_sale' 
+  | 'transfer_completed' 
+  | 'daily_report' 
+  | 'system';
+
+export interface Notification {
+  id: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  branchId?: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+// Audit Log Types
+export type AuditAction = 
+  | 'login' 
+  | 'logout' 
+  | 'failed_login' 
+  | 'sale_created' 
+  | 'sale_returned' 
+  | 'stock_added' 
+  | 'stock_reduced' 
+  | 'stock_adjusted' 
+  | 'stock_transferred' 
+  | 'product_created' 
+  | 'product_updated' 
+  | 'product_deactivated' 
+  | 'user_created' 
+  | 'user_updated' 
+  | 'user_deactivated' 
+  | 'report_generated' 
+  | 'backup_triggered' 
+  | 'settings_updated';
+
+export interface AuditLog {
+  id: string;
+  action: AuditAction;
+  module: string;
+  description: string;
+  userId: string;
+  branchId?: string;
+  ipAddress?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+}
+
+// Dashboard Types
+export interface DashboardStats {
+  todaySales: number;
+  todayProfit: number;
+  totalProducts: number;
+  totalCustomers: number;
+  totalStockValue: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  pendingTransfers: number;
+  todayTransactions: number;
+}
+
+export interface SalesChartData {
+  date: string;
+  sales: number;
+  profit: number;
+}
+
+export interface BranchComparison {
+  branch: string;
+  sales: number;
+  profit: number;
+  transactions: number;
+}
+
+// Report Types
+export type ReportType = 
+  | 'daily_sales' 
+  | 'weekly_sales' 
+  | 'monthly_sales' 
+  | 'stock_report' 
+  | 'profit_report' 
+  | 'product_report' 
+  | 'customer_report';
+
+export interface ReportFilter {
+  startDate: string;
+  endDate: string;
+  branchId?: string;
+  categoryId?: string;
+}
+
+// Settings Types
+export interface SystemSettings {
+  businessName: string;
+  businessAddress: string;
+  businessPhone: string;
+  businessEmail: string;
+  taxRate: number;
+  currency: string;
+  lowStockThreshold: number;
+  receiptFooter: string;
+}
+
+// Expense Types
+export interface Expense {
+  id: string;
+  branchId: string;
+  category: string;
+  description: string;
+  amount: number;
+  date: string;
+  recordedBy: string;
+  createdAt: string;
+}
+
+// Credit Sale Types
+export interface CreditSale {
+  id: string;
+  saleId: string;
+  customerId: string;
+  branchId: string;
+  totalAmount: number;
+  amountPaid: number;
+  balance: number;
+  dueDate?: string;
+  status: 'pending' | 'partial' | 'paid';
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Account Balance Types
+export interface AccountBalance {
+  id: string;
+  branchId: string;
+  openingBalance: number;
+  totalSales: number;
+  totalExpenses: number;
+  totalReceived: number;
+  currentBalance: number;
+  lastUpdated: string;
+}
+
+// Capital Types
+export interface Capital {
+  id: string;
+  branchId: string;
+  initialCapital: number;
+  additionalCapital: number;
+  totalCapital: number;
+  stockValue: number;
+  cashInHand: number;
+  lastUpdated: string;
+}
+
+// Stock Request Types (for HQ approval)
+export type StockRequestStatus = 'pending' | 'approved' | 'rejected' | 'completed';
+
+export interface StockRequestItem {
+  productId: string;
+  requestedQuantity: number;
+  approvedQuantity?: number;
+  unitCost: number;
+  totalCost: number;
+}
+
+export interface StockRequest {
+  id: string;
+  requestNumber: string;
+  branchId: string;
+  requestedBy: string;
+  items: StockRequestItem[];
+  totalCost: number;
+  status: StockRequestStatus;
+  notes: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  rejectionReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Stock Addition Log (when stock is actually added)
+export interface StockAddition {
+  id: string;
+  requestId: string;
+  branchId: string;
+  addedBy: string;
+  items: {
+    productId: string;
+    quantity: number;
+    unitCost: number;
+  }[];
+  totalCost: number;
+  addedAt: string;
+}

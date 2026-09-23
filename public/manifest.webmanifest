@@ -1,0 +1,36 @@
+{
+  "name": "JJ Fresh Chemicals POS",
+  "short_name": "JJ Fresh POS",
+  "description": "Point of sale, inventory, expenses, credit sales, and reports for JJ Fresh Chemicals.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f172a",
+  "theme_color": "#10b981",
+  "categories": ["business", "productivity", "finance"],
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Point of Sale",
+      "short_name": "POS",
+      "description": "Open the sales screen",
+      "url": "/?page=pos",
+      "icons": [{ "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Reports",
+      "short_name": "Reports",
+      "description": "Open reports",
+      "url": "/?page=reports",
+      "icons": [{ "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    }
+  ]
+}

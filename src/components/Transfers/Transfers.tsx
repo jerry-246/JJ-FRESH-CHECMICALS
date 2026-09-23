@@ -1,0 +1,285 @@
+import React, { useState } from 'react';
+import { ArrowLeftRight, Plus, Check, X, Clock, CheckCircle } from 'lucide-react';
+import { useStore } from '../../store/useStore';
+
+export const Transfers: React.FC = () => {
+  const { stockTransfers, branches, products, currentUser, createTransfer, completeTransfer, cancelTransfer, branchStocks } = useStore();
+  const [showNewTransfer, setShowNewTransfer] = useState(false);
+  const [formData, setFormData] = useState({
+    fromBranchId: 'branch-1',
+    toBranchId: 'branch-2',
+    notes: '',
+  });
+  const [transferItems, setTransferItems] = useState<{ productId: string; quantity: number }[]>([
+    { productId: '', quantity: 1 },
+  ]);
+
+  const getStock = (productId: string, branchId: string) => {
+    const stock = branchStocks.find((s) => s.productId === productId && s.branchId === branchId);
+    return stock?.quantity || 0;
+  };
+
+  const handleAddItem = () => {
+    setTransferItems([...transferItems, { productId: '', quantity: 1 }]);
+  };
+
+  const handleRemoveItem = (index: number) => {
+    setTransferItems(transferItems.filter((_, i) => i !== index));
+  };
+
+  const handleItemChange = (index: number, field: string, value: any) => {
+    const newItems = [...transferItems];
+    (newItems[index] as any)[field] = field === 'quantity' ? Number(value) : value;
+    setTransferItems(newItems);
+  };
+
+  const handleCreateTransfer = () => {
+    const validItems = transferItems.filter((item) => item.productId && item.quantity > 0);
+    if (validItems.length === 0) return;
+
+    createTransfer({
+      id: `transfer-${Date.now()}`,
+      fromBranchId: formData.fromBranchId,
+      toBranchId: formData.toBranchId,
+      items: validItems,
+      status: 'pending',
+      notes: formData.notes,
+      createdBy: currentUser?.id || '',
+      createdAt: new Date().toISOString(),
+    });
+
+    setShowNewTransfer(false);
+    setTransferItems([{ productId: '', quantity: 1 }]);
+    setFormData({ fromBranchId: 'branch-1', toBranchId: 'branch-2', notes: '' });
+  };
+
+  const handleTransferComplete = (transfer: any) => {
+    const receivedQuantities: Record<string, number> = {};
+    transfer.items.forEach((item: any) => {
+      receivedQuantities[item.productId] = item.quantity;
+    });
+    completeTransfer(transfer.id, receivedQuantities);
+  };
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case 'pending':
+        return <Clock size={16} className="text-yellow-500" />;
+      case 'completed':
+        return <CheckCircle size={16} className="text-green-500" />;
+      case 'cancelled':
+        return <X size={16} className="text-red-500" />;
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Stock Transfers</h2>
+          <p className="text-slate-500">Transfer inventory between branches</p>
+        </div>
+        <button
+          onClick={() => setShowNewTransfer(true)}
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors"
+        >
+          <Plus size={18} />
+          New Transfer
+        </button>
+      </div>
+
+      {/* Transfers List */}
+      <div className="space-y-4">
+        {stockTransfers.map((transfer) => {
+          const fromBranch = branches.find((b) => b.id === transfer.fromBranchId);
+          const toBranch = branches.find((b) => b.id === transfer.toBranchId);
+          return (
+            <div
+              key={transfer.id}
+              className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-200 dark:border-slate-700"
+            >
+              <div className="flex items-start justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 rounded-lg flex items-center justify-center">
+                    <ArrowLeftRight size={24} className="text-blue-600 dark:text-blue-400" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-slate-800 dark:text-white">
+                      {fromBranch?.name} → {toBranch?.name}
+                    </p>
+                    <p className="text-sm text-slate-500">
+                      {new Date(transfer.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {getStatusIcon(transfer.status)}
+                  <span className={`text-sm font-medium capitalize ${
+                    transfer.status === 'pending' ? 'text-yellow-600' :
+                    transfer.status === 'completed' ? 'text-green-600' : 'text-red-600'
+                  }`}>
+                    {transfer.status}
+                  </span>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 dark:bg-slate-700/30 rounded-lg p-3 mb-4">
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Items:</p>
+                <div className="space-y-1">
+                  {transfer.items.map((item, index) => {
+                    const product = products.find((p) => p.id === item.productId);
+                    return (
+                      <div key={index} className="flex justify-between text-sm">
+                        <span className="text-slate-600 dark:text-slate-400">{product?.name}</span>
+                        <span className="font-medium">{item.quantity} units</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {transfer.notes && (
+                <p className="text-sm text-slate-500 mb-4">
+                  <span className="font-medium">Notes:</span> {transfer.notes}
+                </p>
+              )}
+
+              {transfer.status === 'pending' && (
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => handleTransferComplete(transfer)}
+                    className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-sm"
+                  >
+                    <Check size={16} />
+                    Mark Complete
+                  </button>
+                  <button
+                    onClick={() => cancelTransfer(transfer.id)}
+                    className="flex items-center gap-2 px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm"
+                  >
+                    <X size={16} />
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* New Transfer Modal */}
+      {showNewTransfer && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xl font-semibold text-slate-800 dark:text-white">New Stock Transfer</h3>
+                <button onClick={() => setShowNewTransfer(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  <X size={20} className="text-slate-400" />
+                </button>
+              </div>
+            </div>
+            <div className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">From Branch</label>
+                  <select
+                    value={formData.fromBranchId}
+                    onChange={(e) => setFormData({ ...formData, fromBranchId: e.target.value })}
+                    className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                  >
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">To Branch</label>
+                  <select
+                    value={formData.toBranchId}
+                    onChange={(e) => setFormData({ ...formData, toBranchId: e.target.value })}
+                    className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                  >
+                    {branches.filter((b) => b.id !== formData.fromBranchId).map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Items</label>
+                <div className="space-y-3">
+                  {transferItems.map((item, index) => {
+                    const availableStock = getStock(item.productId, formData.fromBranchId);
+                    return (
+                      <div key={index} className="flex gap-3 items-start">
+                        <select
+                          value={item.productId}
+                          onChange={(e) => handleItemChange(index, 'productId', e.target.value)}
+                          className="flex-1 px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                        >
+                          <option value="">Select Product</option>
+                          {products.filter((p) => p.isActive).map((p) => (
+                            <option key={p.id} value={p.id}>{p.name}</option>
+                          ))}
+                        </select>
+                        <input
+                          type="number"
+                          min="1"
+                          max={availableStock}
+                          value={item.quantity}
+                          onChange={(e) => handleItemChange(index, 'quantity', e.target.value)}
+                          className="w-24 px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                          placeholder="Qty"
+                        />
+                        {item.productId && (
+                          <span className="text-xs text-slate-500 pt-2">Avail: {availableStock}</span>
+                        )}
+                        {transferItems.length > 1 && (
+                          <button
+                            onClick={() => handleRemoveItem(index)}
+                            className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                          >
+                            <X size={16} />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <button
+                  onClick={handleAddItem}
+                  className="mt-3 text-sm text-emerald-500 hover:text-emerald-600 font-medium"
+                >
+                  + Add Another Item
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Notes</label>
+                <textarea
+                  value={formData.notes}
+                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                  rows={2}
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg resize-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                <button onClick={() => setShowNewTransfer(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  Cancel
+                </button>
+                <button onClick={handleCreateTransfer} className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg">
+                  Create Transfer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

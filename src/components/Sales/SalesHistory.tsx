@@ -1,0 +1,319 @@
+import React, { useState, useMemo } from 'react';
+import { Search, Eye } from 'lucide-react';
+import { useStore } from '../../store/useStore';
+import { formatCurrency } from '../../data/seedData';
+
+export const SalesHistory: React.FC = () => {
+  const { sales, branches, currentUser, products, getUserById } = useStore();
+  const [searchTerm, setSearchTerm] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
+  const [branchFilter, setBranchFilter] = useState('all');
+  const [paymentFilter, setPaymentFilter] = useState('all');
+  const [selectedSale, setSelectedSale] = useState<any>(null);
+
+  const userBranchId = currentUser?.branchId;
+  const isAdmin = currentUser?.role === 'admin';
+
+  const filteredSales = useMemo(() => {
+    return sales
+      .filter((sale) => {
+        // Branch filter for cashiers
+        if (!isAdmin && userBranchId) {
+          if (sale.branchId !== userBranchId) return false;
+        }
+
+        const matchesSearch =
+          sale.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesDate = !dateFilter || sale.createdAt.startsWith(dateFilter);
+        const matchesBranch = branchFilter === 'all' || sale.branchId === branchFilter;
+        const matchesPayment = paymentFilter === 'all' || sale.paymentMethod === paymentFilter;
+
+        return matchesSearch && matchesDate && matchesBranch && matchesPayment;
+      })
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [sales, searchTerm, dateFilter, branchFilter, paymentFilter, isAdmin, userBranchId]);
+
+  const stats = useMemo(() => {
+    const totalSales = filteredSales.reduce((sum, s) => sum + s.totalAmount, 0);
+    const totalProfit = filteredSales.reduce((sum, s) => sum + s.profit, 0);
+    const totalTransactions = filteredSales.length;
+    return { totalSales, totalProfit, totalTransactions };
+  }, [filteredSales]);
+
+  const getPaymentMethodLabel = (method: string) => {
+    const labels: Record<string, string> = {
+      cash: 'Cash',
+      mobile_money: 'Mobile Money',
+      bank: 'Bank',
+      credit: 'Credit',
+    };
+    return labels[method] || method;
+  };
+
+  const getPaymentMethodColor = (method: string) => {
+    const colors: Record<string, string> = {
+      cash: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+      mobile_money: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+      bank: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
+      credit: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
+    };
+    return colors[method] || '';
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Sales History</h2>
+          <p className="text-slate-500">{filteredSales.length} transactions</p>
+        </div>
+      </div>
+
+      {/* Stats */}
+      <div className={`grid grid-cols-2 ${isAdmin ? 'lg:grid-cols-4' : 'lg:grid-cols-2'} gap-3 md:gap-4`}>
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+          <p className="text-xs md:text-sm text-slate-500">Total Sales</p>
+          <p className="text-lg md:text-2xl font-bold text-slate-800 dark:text-white">{formatCurrency(stats.totalSales)}</p>
+        </div>
+        {isAdmin && (
+          <>
+            <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+              <p className="text-xs md:text-sm text-slate-500">Total Profit</p>
+              <p className="text-lg md:text-2xl font-bold text-emerald-600">{formatCurrency(stats.totalProfit)}</p>
+            </div>
+            <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+              <p className="text-xs md:text-sm text-slate-500">Profit Margin</p>
+              <p className="text-lg md:text-2xl font-bold text-blue-600">
+                {stats.totalSales > 0 ? ((stats.totalProfit / stats.totalSales) * 100).toFixed(1) : 0}%
+              </p>
+            </div>
+          </>
+        )}
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+          <p className="text-xs md:text-sm text-slate-500">Transactions</p>
+          <p className="text-lg md:text-2xl font-bold text-slate-800 dark:text-white">{stats.totalTransactions}</p>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+        <div className="flex flex-col sm:flex-row gap-4">
+          <div className="flex-1 relative">
+            <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search by invoice number..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+            />
+          </div>
+          <input
+            type="date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+          />
+          {isAdmin && (
+            <select
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+            >
+              <option value="all">All Branches</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          )}
+          <select
+            value={paymentFilter}
+            onChange={(e) => setPaymentFilter(e.target.value)}
+            className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+          >
+            <option value="all">All Payments</option>
+            <option value="cash">Cash</option>
+            <option value="mobile_money">Mobile Money</option>
+            <option value="bank">Bank</option>
+            <option value="credit">Credit</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Sales Table */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-slate-50 dark:bg-slate-700/50">
+              <tr>
+                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Invoice</th>
+                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase hidden sm:table-cell">Date</th>
+                {isAdmin && <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase hidden md:table-cell">Branch</th>}
+                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase hidden lg:table-cell">Cashier</th>
+                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase hidden sm:table-cell">Payment</th>
+                <th className="px-3 md:px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Amount</th>
+                {isAdmin && <th className="px-3 md:px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Profit</th>}
+                {isAdmin && <th className="px-3 md:px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase hidden md:table-cell">Margin</th>}
+                <th className="px-3 md:px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase">Status</th>
+                <th className="px-3 md:px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+              {filteredSales.map((sale) => {
+                const cashier = getUserById(sale.userId);
+                const branch = branches.find((b) => b.id === sale.branchId);
+                return (
+                  <tr key={sale.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
+                    <td className="px-3 md:px-4 py-4 font-medium text-slate-800 dark:text-white text-sm">
+                      {sale.invoiceNumber}
+                    </td>
+                    <td className="px-3 md:px-4 py-4 text-sm text-slate-500 hidden sm:table-cell">
+                      {new Date(sale.createdAt).toLocaleDateString()}
+                      <br />
+                      <span className="text-xs">{new Date(sale.createdAt).toLocaleTimeString()}</span>
+                    </td>
+                    {isAdmin && (
+                      <td className="px-3 md:px-4 py-4 text-sm text-slate-500 hidden md:table-cell">
+                        {branch?.name || '-'}
+                      </td>
+                    )}
+                    <td className="px-3 md:px-4 py-4 text-sm text-slate-500 hidden lg:table-cell">
+                      {cashier?.firstName} {cashier?.lastName}
+                    </td>
+                    <td className="px-3 md:px-4 py-4 hidden sm:table-cell">
+                      <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium ${getPaymentMethodColor(sale.paymentMethod)}`}>
+                        {getPaymentMethodLabel(sale.paymentMethod)}
+                      </span>
+                    </td>
+                    <td className="px-3 md:px-4 py-4 text-right font-medium text-slate-800 dark:text-white text-sm">
+                      {formatCurrency(sale.totalAmount)}
+                    </td>
+                    {isAdmin && (
+                      <td className="px-3 md:px-4 py-4 text-right text-emerald-600 text-sm">
+                        {formatCurrency(sale.profit)}
+                      </td>
+                    )}
+                    {isAdmin && (
+                      <td className="px-3 md:px-4 py-4 text-right text-blue-600 text-sm hidden md:table-cell">
+                        {sale.totalAmount > 0 ? ((sale.profit / sale.totalAmount) * 100).toFixed(1) : 0}%
+                      </td>
+                    )}
+                    <td className="px-3 md:px-4 py-4 text-center">
+                      <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                        sale.isReturned
+                          ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                          : 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                      }`}>
+                        {sale.isReturned ? 'Returned' : 'Completed'}
+                      </span>
+                    </td>
+                    <td className="px-3 md:px-4 py-4 text-right">
+                      <button
+                        onClick={() => setSelectedSale(sale)}
+                        className="p-2 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                      >
+                        <Eye size={16} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Sale Detail Modal */}
+      {selectedSale && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-xl font-semibold text-slate-800 dark:text-white">
+                    {selectedSale.invoiceNumber}
+                  </h3>
+                  <p className="text-sm text-slate-500">
+                    {new Date(selectedSale.createdAt).toLocaleString()}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setSelectedSale(null)}
+                  className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+            <div className="p-6">
+              <div className="space-y-2 mb-4">
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500">Branch</span>
+                  <span>{branches.find((b) => b.id === selectedSale.branchId)?.name}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500">Cashier</span>
+                  <span>{getUserById(selectedSale.userId)?.firstName} {getUserById(selectedSale.userId)?.lastName}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500">Payment</span>
+                  <span>{getPaymentMethodLabel(selectedSale.paymentMethod)}</span>
+                </div>
+              </div>
+
+              <div className="border-t border-slate-200 dark:border-slate-700 pt-4 mb-4">
+                <h4 className="font-medium text-slate-800 dark:text-white mb-3">Items</h4>
+                <div className="space-y-2">
+                  {selectedSale.items.map((item: any, index: number) => {
+                    const product = products.find((p) => p.id === item.productId);
+                    return (
+                      <div key={index} className="flex justify-between text-sm">
+                        <span className="text-slate-600 dark:text-slate-400">
+                          {product?.name} × {item.quantity}
+                        </span>
+                        <span className="font-medium">{formatCurrency(item.total)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t border-slate-200 dark:border-slate-700 pt-4 space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500">Subtotal</span>
+                  <span>{formatCurrency(selectedSale.subtotal)}</span>
+                </div>
+                {selectedSale.totalDiscount > 0 && (
+                  <div className="flex justify-between text-sm text-red-500">
+                    <span>Discount</span>
+                    <span>-{formatCurrency(selectedSale.totalDiscount)}</span>
+                  </div>
+                )}
+                {selectedSale.totalVat > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-500">VAT</span>
+                    <span>{formatCurrency(selectedSale.totalVat)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-bold text-lg pt-2 border-t border-slate-200 dark:border-slate-700">
+                  <span>Total</span>
+                  <span>{formatCurrency(selectedSale.totalAmount)}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500">Paid</span>
+                  <span>{formatCurrency(selectedSale.amountPaid)}</span>
+                </div>
+                {selectedSale.balance > 0 && (
+                  <div className="flex justify-between text-sm text-emerald-600">
+                    <span>Change</span>
+                    <span>{formatCurrency(selectedSale.balance)}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

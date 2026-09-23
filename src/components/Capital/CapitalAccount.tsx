@@ -1,0 +1,362 @@
+import React, { useState, useMemo } from 'react';
+import { Wallet, TrendingUp, DollarSign, Package, Edit2, X, Save } from 'lucide-react';
+import { useStore } from '../../store/useStore';
+import { formatCurrency } from '../../data/seedData';
+
+export const CapitalAccount: React.FC = () => {
+  const { 
+    capitals, 
+    accountBalances, 
+    branches, 
+    branchStocks, 
+    products, 
+    currentUser, 
+    sales,
+    expenses,
+    updateCapital, 
+    updateAccountBalance 
+  } = useStore();
+  const [showCapitalModal, setShowCapitalModal] = useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [selectedBranch, setSelectedBranch] = useState<string>('');
+  const [capitalForm, setCapitalForm] = useState({
+    initialCapital: 0,
+    additionalCapital: 0,
+  });
+  const [accountForm, setAccountForm] = useState({
+    openingBalance: 0,
+  });
+
+  const isAdmin = currentUser?.role === 'admin';
+
+  // Dynamically calculate stock value per branch from actual stock
+  const getStockValue = (branchId: string) => {
+    return branchStocks
+      .filter((bs) => bs.branchId === branchId)
+      .reduce((sum, bs) => {
+        const product = products.find((p) => p.id === bs.productId);
+        return sum + (product ? bs.quantity * product.sellingPrice : 0);
+      }, 0);
+  };
+
+  // Dynamically calculate total sales per branch from actual sales
+  const getBranchSales = (branchId: string) => {
+    return sales
+      .filter((s) => s.branchId === branchId && !s.isReturned)
+      .reduce((sum, s) => sum + s.totalAmount, 0);
+  };
+
+  // Dynamically calculate total expenses per branch from actual expenses
+  const getBranchExpenses = (branchId: string) => {
+    return expenses
+      .filter((e) => e.branchId === branchId)
+      .reduce((sum, e) => sum + e.amount, 0);
+  };
+
+  // Dynamically calculate cash in hand (cash sales - expenses)
+  const getCashInHand = (branchId: string) => {
+    const cashSales = sales
+      .filter((s) => s.branchId === branchId && s.paymentMethod === 'cash' && !s.isReturned)
+      .reduce((sum, s) => sum + s.amountPaid - s.balance, 0);
+    const branchExpenses = getBranchExpenses(branchId);
+    return cashSales - branchExpenses;
+  };
+
+  // Compute dynamic branch data
+  const branchData = useMemo(() => {
+    return branches.map((branch) => {
+      const capital = capitals.find((c) => c.branchId === branch.id);
+      const account = accountBalances.find((a) => a.branchId === branch.id);
+      const stockValue = getStockValue(branch.id);
+      const totalSales = getBranchSales(branch.id);
+      const totalExpenses = getBranchExpenses(branch.id);
+      const cashInHand = getCashInHand(branch.id);
+      const openingBalance = account?.openingBalance || 0;
+      const currentBalance = openingBalance + totalSales - totalExpenses;
+      const initialCapital = capital?.initialCapital || 0;
+      const additionalCapital = capital?.additionalCapital || 0;
+      const totalCapital = initialCapital + additionalCapital;
+
+      return {
+        branch,
+        capital,
+        account,
+        stockValue,
+        totalSales,
+        totalExpenses,
+        cashInHand,
+        openingBalance,
+        currentBalance,
+        initialCapital,
+        additionalCapital,
+        totalCapital,
+      };
+    });
+  }, [branches, capitals, accountBalances, sales, expenses, branchStocks, products]);
+
+  const openCapitalModal = (branchId: string) => {
+    const capital = capitals.find((c) => c.branchId === branchId);
+    setSelectedBranch(branchId);
+    setCapitalForm({
+      initialCapital: capital?.initialCapital || 0,
+      additionalCapital: capital?.additionalCapital || 0,
+    });
+    setShowCapitalModal(true);
+  };
+
+  const openAccountModal = (branchId: string) => {
+    const account = accountBalances.find((a) => a.branchId === branchId);
+    setSelectedBranch(branchId);
+    setAccountForm({
+      openingBalance: account?.openingBalance || 0,
+    });
+    setShowAccountModal(true);
+  };
+
+  const handleCapitalSubmit = () => {
+    updateCapital(selectedBranch, {
+      initialCapital: capitalForm.initialCapital,
+      additionalCapital: capitalForm.additionalCapital,
+      totalCapital: capitalForm.initialCapital + capitalForm.additionalCapital,
+      stockValue: getStockValue(selectedBranch),
+      lastUpdated: new Date().toISOString(),
+    });
+    setShowCapitalModal(false);
+  };
+
+  const handleAccountSubmit = () => {
+    updateAccountBalance(selectedBranch, {
+      openingBalance: accountForm.openingBalance,
+    });
+    setShowAccountModal(false);
+  };
+
+  // Totals computed dynamically from real data
+  const totalCapital = branchData.reduce((sum, b) => sum + b.totalCapital, 0);
+  const totalStockValue = branchData.reduce((sum, b) => sum + b.stockValue, 0);
+  const totalCash = branchData.reduce((sum, b) => sum + b.cashInHand, 0);
+  const totalAccountBalance = branchData.reduce((sum, b) => sum + b.currentBalance, 0);
+
+  return (
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 className="text-xl md:text-2xl font-bold text-slate-800 dark:text-white">Capital & Account</h2>
+          <p className="text-slate-500 text-sm">Track capital investment and account balances</p>
+        </div>
+      </div>
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+        <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl p-4 shadow-sm text-white">
+          <div className="flex items-center gap-2 mb-2">
+            <Wallet size={16} />
+            <p className="text-xs opacity-90">Total Capital</p>
+          </div>
+          <p className="text-lg md:text-xl font-bold">{formatCurrency(totalCapital)}</p>
+        </div>
+        <div className="bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl p-4 shadow-sm text-white">
+          <div className="flex items-center gap-2 mb-2">
+            <Package size={16} />
+            <p className="text-xs opacity-90">Stock Value</p>
+          </div>
+          <p className="text-lg md:text-xl font-bold">{formatCurrency(totalStockValue)}</p>
+        </div>
+        <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-xl p-4 shadow-sm text-white">
+          <div className="flex items-center gap-2 mb-2">
+            <DollarSign size={16} />
+            <p className="text-xs opacity-90">Cash in Hand</p>
+          </div>
+          <p className="text-lg md:text-xl font-bold">{formatCurrency(totalCash)}</p>
+        </div>
+        <div className="bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl p-4 shadow-sm text-white">
+          <div className="flex items-center gap-2 mb-2">
+            <TrendingUp size={16} />
+            <p className="text-xs opacity-90">Account Balance</p>
+          </div>
+          <p className="text-lg md:text-xl font-bold">{formatCurrency(totalAccountBalance)}</p>
+        </div>
+      </div>
+
+      {/* Branch Details */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
+        {branchData.map((data) => {
+          const { branch, capital, stockValue, totalSales, totalExpenses, cashInHand, openingBalance, currentBalance, initialCapital, additionalCapital } = data;
+
+          return (
+            <div key={branch.id} className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+              <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                <h3 className="font-semibold text-slate-800 dark:text-white">{branch.name}</h3>
+                {isAdmin && (
+                  <span className="text-xs text-slate-500">
+                    Last updated: {new Date(capital?.lastUpdated || new Date()).toLocaleDateString()}
+                  </span>
+                )}
+              </div>
+              
+              {/* Capital Section */}
+              <div className="p-4 border-b border-slate-100 dark:border-slate-700/50">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-sm font-medium text-slate-600 dark:text-slate-400">Capital</h4>
+                  {isAdmin && (
+                    <button
+                      onClick={() => openCapitalModal(branch.id)}
+                      className="p-1 text-slate-400 hover:text-emerald-500 rounded"
+                    >
+                      <Edit2 size={14} />
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3">
+                    <p className="text-xs text-slate-500">Initial Capital</p>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-white">{formatCurrency(initialCapital)}</p>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3">
+                    <p className="text-xs text-slate-500">Additional</p>
+                    <p className="text-sm font-semibold text-blue-600">{formatCurrency(additionalCapital)}</p>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3">
+                    <p className="text-xs text-slate-500">Stock Value</p>
+                    <p className="text-sm font-semibold text-purple-600">{formatCurrency(stockValue)}</p>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3">
+                    <p className="text-xs text-slate-500">Cash in Hand</p>
+                    <p className="text-sm font-semibold text-emerald-600">{formatCurrency(cashInHand)}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Account Section */}
+              <div className="p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-sm font-medium text-slate-600 dark:text-slate-400">Account Balance</h4>
+                  {isAdmin && (
+                    <button
+                      onClick={() => openAccountModal(branch.id)}
+                      className="p-1 text-slate-400 hover:text-emerald-500 rounded"
+                    >
+                      <Edit2 size={14} />
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3">
+                    <p className="text-xs text-slate-500">Opening Balance</p>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-white">{formatCurrency(openingBalance)}</p>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3">
+                    <p className="text-xs text-slate-500">Total Sales</p>
+                    <p className="text-sm font-semibold text-emerald-600">{formatCurrency(totalSales)}</p>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3">
+                    <p className="text-xs text-slate-500">Total Expenses</p>
+                    <p className="text-sm font-semibold text-red-600">{formatCurrency(totalExpenses)}</p>
+                  </div>
+                  <div className="bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-700 dark:to-slate-600 rounded-lg p-3">
+                    <p className="text-xs text-slate-500">Current Balance</p>
+                    <p className="text-sm font-bold text-slate-800 dark:text-white">{formatCurrency(currentBalance)}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Capital Modal */}
+      {showCapitalModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-md">
+            <div className="p-4 md:p-6 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg md:text-xl font-semibold text-slate-800 dark:text-white">
+                  Edit Capital - {branches.find((b) => b.id === selectedBranch)?.name}
+                </h3>
+                <button onClick={() => setShowCapitalModal(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  <X size={20} className="text-slate-400" />
+                </button>
+              </div>
+            </div>
+            <div className="p-4 md:p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Initial Capital (UGX)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={capitalForm.initialCapital}
+                  onChange={(e) => setCapitalForm({ ...capitalForm, initialCapital: Number(e.target.value) })}
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Additional Capital (UGX)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={capitalForm.additionalCapital}
+                  onChange={(e) => setCapitalForm({ ...capitalForm, additionalCapital: Number(e.target.value) })}
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                />
+              </div>
+              <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3">
+                <p className="text-sm text-slate-500">Total Capital</p>
+                <p className="text-xl font-bold text-slate-800 dark:text-white">
+                  {formatCurrency(capitalForm.initialCapital + capitalForm.additionalCapital)}
+                </p>
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                <button onClick={() => setShowCapitalModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  Cancel
+                </button>
+                <button onClick={handleCapitalSubmit} className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg flex items-center gap-2">
+                  <Save size={18} />
+                  Save
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Account Modal */}
+      {showAccountModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-md">
+            <div className="p-4 md:p-6 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg md:text-xl font-semibold text-slate-800 dark:text-white">
+                  Edit Account - {branches.find((b) => b.id === selectedBranch)?.name}
+                </h3>
+                <button onClick={() => setShowAccountModal(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  <X size={20} className="text-slate-400" />
+                </button>
+              </div>
+            </div>
+            <div className="p-4 md:p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Opening Balance (UGX)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={accountForm.openingBalance}
+                  onChange={(e) => setAccountForm({ ...accountForm, openingBalance: Number(e.target.value) })}
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                <button onClick={() => setShowAccountModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  Cancel
+                </button>
+                <button onClick={handleAccountSubmit} className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg flex items-center gap-2">
+                  <Save size={18} />
+                  Save
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

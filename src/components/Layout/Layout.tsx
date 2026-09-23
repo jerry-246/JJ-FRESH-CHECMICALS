@@ -66,6 +66,7 @@ export const Layout: React.FC<LayoutProps> = ({
           isDarkMode={isDarkMode}
           onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
           pageTitle={pageTitles[activePage] || 'Dashboard'}
+          onNavigate={onPageChange}
         />
 
         <main className="flex-1 overflow-auto p-3 sm:p-4 lg:p-6 pb-20 sm:pb-6">

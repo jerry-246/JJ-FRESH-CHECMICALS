@@ -16,6 +16,7 @@ export const Header: React.FC<HeaderProps> = ({
   isDarkMode,
   onToggleDarkMode,
   pageTitle,
+  onNavigate,
 }) => {
   const { currentUser, branches, getUnreadNotificationCount } = useStore();
   const unreadCount = getUnreadNotificationCount();
@@ -64,6 +65,8 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Notifications */}
           <button
+            onClick={() => onNavigate?.('notifications')}
+            title="Notifications"
             className="relative p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
           >
             <Bell size={20} className="text-slate-600 dark:text-slate-300" />

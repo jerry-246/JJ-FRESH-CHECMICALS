@@ -860,8 +860,10 @@ export const useStore = create<POSState>()(
       name: 'jj-fresh-pos-storage',
       version: 3,
       storage: createJSONStorage(() => localStorage),
-      // Don't persist current user/authentication - require login each session
+      // Persist session + data. Authentication is kept so refresh does not log you out.
       partialize: (state) => ({
+        currentUser: state.currentUser,
+        isAuthenticated: state.isAuthenticated,
         users: state.users,
         branches: state.branches,
         categories: state.categories,

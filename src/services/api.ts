@@ -46,22 +46,141 @@ const guardConfigured = () => {
   if (!isSupabaseConfigured) throw new Error('Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
 };
 
+// ---------- Durable write queue ----------
+// Every write is persisted to localStorage BEFORE sending, so if the network
+// drops the op stays queued and is replayed on the next startup (flushPending).
+
+const PENDING_KEY = 'jj-fresh-pending-ops';
+
+type PendingOp = {
+  id: string;
+  mode: 'upsert' | 'delete';
+  table: string;
+  row?: Record<string, unknown>;
+  column?: string;
+  value?: unknown;
+};
+
+const loadPending = (): PendingOp[] => {
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    console.warn('Failed to read pending ops:', e);
+    return [];
+  }
+};
+
+const savePending = (ops: PendingOp[]) => {
+  try {
+    localStorage.setItem(PENDING_KEY, JSON.stringify(ops));
+  } catch (e) {
+    console.warn('Failed to persist pending ops:', e);
+  }
+};
+
+const addPending = (...ops: PendingOp[]) => {
+  savePending([...loadPending(), ...ops]);
+};
+
+const removePending = (ids: string[]) => {
+  if (!ids.length) return;
+  savePending(loadPending().filter((op) => !ids.includes(op.id)));
+};
+
+const opId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+const execOp = async (op: PendingOp) => {
+  if (op.mode === 'delete') {
+    const { error } = await supabase.from(op.table).delete().eq(op.column!, op.value);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase.from(op.table).upsert(op.row!);
+    if (error) throw error;
+  }
+};
+
+const runOps = async (ops: PendingOp[]) => {
+  guardConfigured();
+  addPending(...ops);
+  for (const op of ops) {
+    try {
+      await execOp(op);
+      removePending([op.id]);
+    } catch (e) {
+      console.warn(`Supabase op deferred for retry: ${op.table}`, e);
+      break;
+    }
+  }
+};
+
+/** Replay any writes that failed while the device was offline. Call on startup. */
+export const flushPending = async () => {
+  if (!isSupabaseConfigured) return;
+  const ops = loadPending();
+  for (const op of ops) {
+    try {
+      await execOp(op);
+      removePending([op.id]);
+    } catch (e) {
+      console.warn('Pending op still failing, will retry later:', op.table, e);
+      break;
+    }
+  }
+};
+
+/** Verify a username/password pair against the stored hash. */
+export const verifyPassword = async (username: string, password: string): Promise<boolean> => {
+  guardConfigured();
+  const hash = await sha256Hex(password);
+  const { data, error } = await supabase
+    .from('users')
+    .select('id')
+    .eq('username', username)
+    .eq('password_hash', hash)
+    .maybeSingle();
+  if (error) throw error;
+  return !!data;
+};
+
+const ALL_TABLES = [
+  'users', 'branches', 'categories', 'suppliers', 'customers', 'products',
+  'branch_stock', 'stock_movements', 'sales', 'sale_items', 'sale_returns',
+  'stock_transfers', 'transfer_items', 'notifications', 'audit_logs', 'expenses',
+  'credit_sales', 'account_balances', 'capitals', 'stock_requests',
+  'stock_request_items', 'stock_additions', 'system_settings',
+];
+
+/** Delete every row from every table (used by "Reset All Data"). */
+export const clearAllData = async () => {
+  if (!isSupabaseConfigured) return;
+  for (const table of ALL_TABLES) {
+    const { error } = await supabase.from(table).delete().neq('id', '__none__');
+    if (error) throw error;
+  }
+  localStorage.removeItem(PENDING_KEY);
+};
+
 // ---------- Mappers: app <-> db (snake_case) ----------
 
-const userToDb = (u: User, passwordHash?: string) => ({
-  id: u.id,
-  username: u.username,
-  email: u.email || '',
-  password_hash: passwordHash,
-  first_name: u.firstName,
-  last_name: u.lastName,
-  role: u.role,
-  branch_id: u.branchId || null,
-  is_active: u.isActive,
-  created_at: u.createdAt,
-  last_login: u.lastLogin || null,
-  avatar: u.avatar || null,
-});
+const userToDb = (u: User, passwordHash?: string) => {
+  const row: Record<string, unknown> = {
+    id: u.id,
+    username: u.username,
+    email: u.email || '',
+    first_name: u.firstName,
+    last_name: u.lastName,
+    role: u.role,
+    branch_id: u.branchId || null,
+    is_active: u.isActive,
+    created_at: u.createdAt,
+    last_login: u.lastLogin || null,
+    avatar: u.avatar || null,
+  };
+  // Only send the hash when it should be updated, never unintentionally wipe it.
+  if (passwordHash !== undefined) row.password_hash = passwordHash;
+  return row;
+};
 
 const userFromDb = (u: any): User => ({
   id: String(u.id),
@@ -135,12 +254,6 @@ const requestFromDb = (r: any, items: any[] = []): StockRequest => ({ id: String
 
 const additionToDb = (a: StockAddition) => ({ id: a.id, request_id: a.requestId, branch_id: a.branchId, added_by: a.addedBy, items: a.items, total_cost: a.totalCost, added_at: a.addedAt });
 const additionFromDb = (a: any): StockAddition => ({ id: String(a.id), requestId: String(a.request_id), branchId: String(a.branch_id), addedBy: String(a.added_by || ''), items: a.items || [], totalCost: Number(a.total_cost), addedAt: a.added_at });
-
-const upsert = async (table: string, row: Record<string, unknown>) => {
-  guardConfigured();
-  const { error } = await supabase.from(table).upsert(row);
-  if (error) throw error;
-};
 
 // ---------- Seed / bootstrap ----------
 
@@ -289,67 +402,58 @@ export const api = {
 
   async saveUser(user: User) {
     const passwordHash = user.password ? await sha256Hex(user.password) : undefined;
-    await upsert('users', userToDb(user, passwordHash));
+    await runOps([{ id: opId(), mode: 'upsert', table: 'users', row: userToDb(user, passwordHash) }]);
   },
-  async saveBranch(branch: Branch) { await upsert('branches', branchToDb(branch)); },
-  async saveCategory(category: Category) { await upsert('categories', categoryToDb(category)); },
-  async saveSupplier(supplier: Supplier) { await upsert('suppliers', supplierToDb(supplier)); },
-  async saveCustomer(customer: Customer) { await upsert('customers', customerToDb(customer)); },
-  async saveProduct(product: Product) { await upsert('products', productToDb(product)); },
-  async saveBranchStock(stock: BranchStock) { await upsert('branch_stock', stockToDb(stock)); },
-  async saveStockMovement(movement: StockMovement) { await upsert('stock_movements', movementToDb(movement)); },
+  async saveBranch(branch: Branch) { await runOps([{ id: opId(), mode: 'upsert', table: 'branches', row: branchToDb(branch) }]); },
+  async saveCategory(category: Category) { await runOps([{ id: opId(), mode: 'upsert', table: 'categories', row: categoryToDb(category) }]); },
+  async saveSupplier(supplier: Supplier) { await runOps([{ id: opId(), mode: 'upsert', table: 'suppliers', row: supplierToDb(supplier) }]); },
+  async saveCustomer(customer: Customer) { await runOps([{ id: opId(), mode: 'upsert', table: 'customers', row: customerToDb(customer) }]); },
+  async saveProduct(product: Product) { await runOps([{ id: opId(), mode: 'upsert', table: 'products', row: productToDb(product) }]); },
+  async saveBranchStock(stock: BranchStock) { await runOps([{ id: opId(), mode: 'upsert', table: 'branch_stock', row: stockToDb(stock) }]); },
+  async saveStockMovement(movement: StockMovement) { await runOps([{ id: opId(), mode: 'upsert', table: 'stock_movements', row: movementToDb(movement) }]); },
 
   async saveTransfer(transfer: StockTransfer) {
-    guardConfigured();
-    await Promise.all([
-      upsert('stock_transfers', transferToDb(transfer)),
-      supabase.from('transfer_items').delete().eq('transfer_id', transfer.id),
+    await runOps([
+      { id: opId(), mode: 'upsert', table: 'stock_transfers', row: transferToDb(transfer) },
+      { id: opId(), mode: 'delete', table: 'transfer_items', column: 'transfer_id', value: transfer.id },
+      ...transfer.items.map((i) => ({
+        id: opId(),
+        mode: 'upsert' as const,
+        table: 'transfer_items',
+        row: { id: `${transfer.id}-${i.productId}`, transfer_id: transfer.id, product_id: i.productId, quantity: i.quantity, received_quantity: i.receivedQuantity ?? null },
+      })),
     ]);
-    if (transfer.items.length) {
-      const { error } = await supabase.from('transfer_items').insert(transfer.items.map((i) => ({ id: `${transfer.id}-${i.productId}`, transfer_id: transfer.id, product_id: i.productId, quantity: i.quantity, received_quantity: i.receivedQuantity ?? null })));
-      if (error) throw error;
-    }
   },
 
   async saveSale(sale: Sale) {
-    guardConfigured();
-    await Promise.all([
-      upsert('sales', saleToDb(sale)),
-      supabase.from('sale_items').delete().eq('sale_id', sale.id),
+    await runOps([
+      { id: opId(), mode: 'upsert', table: 'sales', row: saleToDb(sale) },
+      { id: opId(), mode: 'delete', table: 'sale_items', column: 'sale_id', value: sale.id },
+      ...sale.items.map((i) => ({ id: opId(), mode: 'upsert' as const, table: 'sale_items', row: saleItemToDb(sale.id, i) })),
     ]);
-    if (sale.items.length) {
-      const { error } = await supabase.from('sale_items').insert(sale.items.map((i) => saleItemToDb(sale.id, i)));
-      if (error) throw error;
-    }
   },
 
-  async saveSaleReturn(returnSale: SaleReturn) { await upsert('sale_returns', returnToDb(returnSale)); },
-  async saveNotification(notification: Notification) { await upsert('notifications', notificationToDb(notification)); },
-  async saveAuditLog(log: AuditLog) { await upsert('audit_logs', auditToDb(log)); },
-  async saveSettings(settings: SystemSettings) { await upsert('system_settings', settingsToDb(settings)); },
-  async saveExpense(expense: Expense) { await upsert('expenses', expenseToDb(expense)); },
+  async saveSaleReturn(returnSale: SaleReturn) { await runOps([{ id: opId(), mode: 'upsert', table: 'sale_returns', row: returnToDb(returnSale) }]); },
+  async saveNotification(notification: Notification) { await runOps([{ id: opId(), mode: 'upsert', table: 'notifications', row: notificationToDb(notification) }]); },
+  async saveAuditLog(log: AuditLog) { await runOps([{ id: opId(), mode: 'upsert', table: 'audit_logs', row: auditToDb(log) }]); },
+  async saveSettings(settings: SystemSettings) { await runOps([{ id: opId(), mode: 'upsert', table: 'system_settings', row: settingsToDb(settings) }]); },
+  async saveExpense(expense: Expense) { await runOps([{ id: opId(), mode: 'upsert', table: 'expenses', row: expenseToDb(expense) }]); },
 
   async deleteExpense(id: string) {
-    guardConfigured();
-    const { error } = await supabase.from('expenses').delete().eq('id', id);
-    if (error) throw error;
+    await runOps([{ id: opId(), mode: 'delete', table: 'expenses', column: 'id', value: id }]);
   },
 
-  async saveCreditSale(creditSale: CreditSale) { await upsert('credit_sales', creditToDb(creditSale)); },
-  async saveAccountBalance(balance: AccountBalance) { await upsert('account_balances', balanceToDb(balance)); },
-  async saveCapital(capital: Capital) { await upsert('capitals', capitalToDb(capital)); },
+  async saveCreditSale(creditSale: CreditSale) { await runOps([{ id: opId(), mode: 'upsert', table: 'credit_sales', row: creditToDb(creditSale) }]); },
+  async saveAccountBalance(balance: AccountBalance) { await runOps([{ id: opId(), mode: 'upsert', table: 'account_balances', row: balanceToDb(balance) }]); },
+  async saveCapital(capital: Capital) { await runOps([{ id: opId(), mode: 'upsert', table: 'capitals', row: capitalToDb(capital) }]); },
 
   async saveStockRequest(request: StockRequest) {
-    guardConfigured();
-    await Promise.all([
-      upsert('stock_requests', requestToDb(request)),
-      supabase.from('stock_request_items').delete().eq('request_id', request.id),
+    await runOps([
+      { id: opId(), mode: 'upsert', table: 'stock_requests', row: requestToDb(request) },
+      { id: opId(), mode: 'delete', table: 'stock_request_items', column: 'request_id', value: request.id },
+      ...request.items.map((i) => ({ id: opId(), mode: 'upsert' as const, table: 'stock_request_items', row: requestItemToDb(request.id, i) })),
     ]);
-    if (request.items.length) {
-      const { error } = await supabase.from('stock_request_items').insert(request.items.map((i) => requestItemToDb(request.id, i)));
-      if (error) throw error;
-    }
   },
 
-  async saveStockAddition(addition: StockAddition) { await upsert('stock_additions', additionToDb(addition)); },
+  async saveStockAddition(addition: StockAddition) { await runOps([{ id: opId(), mode: 'upsert', table: 'stock_additions', row: additionToDb(addition) }]); },
 };

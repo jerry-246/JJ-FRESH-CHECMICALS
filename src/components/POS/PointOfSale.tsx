@@ -18,6 +18,7 @@ import { useStore } from '../../store/useStore';
 import { formatCurrency, generateInvoiceNumber } from '../../data/seedData';
 import { Product, PaymentMethod } from '../../types';
 import { QuantityInput } from './QuantityInput';
+import { printReceipt } from '../../utils/printReceipt';
 
 interface CartItem {
   product: Product;
@@ -35,6 +36,7 @@ export const PointOfSale: React.FC = () => {
     createSale,
     addAuditLog,
     addCreditSale,
+    settings,
   } = useStore();
 
   const isAdmin = currentUser?.role === 'admin';
@@ -670,11 +672,13 @@ export const PointOfSale: React.FC = () => {
             {/* Receipt Content */}
             <div className="p-6" id="receipt">
               <div className="text-center mb-4">
-                <h2 className="text-xl font-bold">JJ Fresh Chemicals</h2>
-                <p className="text-xs text-slate-500">
-                  Plot 45, Kampala Road
-                </p>
-                <p className="text-xs text-slate-500">+256 700 123456</p>
+                <h2 className="text-xl font-bold">{settings.businessName || 'JJ Fresh Chemicals'}</h2>
+                {settings.businessAddress && (
+                  <p className="text-xs text-slate-500">{settings.businessAddress}</p>
+                )}
+                {settings.businessPhone && (
+                  <p className="text-xs text-slate-500">{settings.businessPhone}</p>
+                )}
               </div>
 
               <div className="border-t border-dashed border-slate-300 my-4" />
@@ -808,15 +812,21 @@ export const PointOfSale: React.FC = () => {
               </div>
 
               <div className="text-center mt-6 text-xs text-slate-500">
-                <p>Thank you for shopping with us!</p>
-                <p>Visit us again</p>
+                {settings.receiptFooter ? (
+                  <p>{settings.receiptFooter}</p>
+                ) : (
+                  <>
+                    <p>Thank you for shopping with us!</p>
+                    <p>Visit us again</p>
+                  </>
+                )}
               </div>
             </div>
 
             {/* Action Buttons */}
             <div className="p-4 border-t border-slate-200 flex gap-3">
               <button
-                onClick={() => window.print()}
+                onClick={printReceipt}
                 className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center justify-center gap-2 text-sm font-medium transition-colors"
               >
                 <Printer size={16} />

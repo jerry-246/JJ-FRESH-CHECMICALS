@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, RotateCcw } from 'lucide-react';
+import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, RotateCcw, Download } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { clearAllData } from '../../services/api';
 
 export const Settings: React.FC = () => {
   const { settings, updateSettings } = useStore();
   const [formData, setFormData] = useState(settings);
   const [saved, setSaved] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -15,9 +17,40 @@ export const Settings: React.FC = () => {
     setTimeout(() => setSaved(false), 2000);
   };
 
-  const handleResetData = () => {
+  const handleResetData = async () => {
+    setResetting(true);
+    try {
+      await clearAllData();
+    } catch (e) {
+      console.warn('Cloud reset failed; continuing with local reset.', e);
+    }
     localStorage.removeItem('jj-fresh-pos-storage');
+    localStorage.removeItem('jj-fresh-pending-ops');
     window.location.reload();
+  };
+
+  const handleBackup = () => {
+    const s = useStore.getState();
+    const backup = {
+      exportedAt: new Date().toISOString(),
+      app: 'JJ Fresh POS',
+      data: {
+        users: s.users, branches: s.branches, categories: s.categories,
+        suppliers: s.suppliers, customers: s.customers, products: s.products,
+        branchStocks: s.branchStocks, stockMovements: s.stockMovements,
+        sales: s.sales, stockTransfers: s.stockTransfers, notifications: s.notifications,
+        auditLogs: s.auditLogs, settings: s.settings, expenses: s.expenses,
+        creditSales: s.creditSales, accountBalances: s.accountBalances,
+        capitals: s.capitals, stockRequests: s.stockRequests, stockAdditions: s.stockAdditions,
+      },
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `jj-fresh-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -134,6 +167,27 @@ export const Settings: React.FC = () => {
           </div>
         </div>
 
+        {/* Data Backup */}
+        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+          <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
+            <Download size={20} className="text-slate-600 dark:text-slate-400" />
+            <h3 className="font-semibold text-slate-800 dark:text-white">Data Backup</h3>
+          </div>
+          <div className="p-6">
+            <p className="text-sm text-slate-500 mb-3">
+              Download everything (users, products, sales, expenses, stock, settings) as a JSON file.
+            </p>
+            <button
+              type="button"
+              onClick={handleBackup}
+              className="px-4 py-2 bg-slate-600 hover:bg-slate-700 text-white rounded-lg flex items-center gap-2 text-sm"
+            >
+              <Download size={16} />
+              Download Backup
+            </button>
+          </div>
+        </div>
+
         {/* Receipt Settings */}
         <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
           <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
@@ -181,7 +235,7 @@ export const Settings: React.FC = () => {
           <div className="mb-4">
             <p className="font-medium text-slate-800 dark:text-white mb-1">Reset All Data</p>
             <p className="text-sm text-slate-500 mb-3">
-              This will permanently delete all sales, expenses, stock movements, and reset the system to default seed data. This action cannot be undone.
+              This will permanently delete ALL data from this device AND the cloud database (sales, expenses, stock, users, settings), then restore the demo data on next login. This action cannot be undone. Download a backup first.
             </p>
           </div>
           {!showResetConfirm ? (
@@ -196,15 +250,16 @@ export const Settings: React.FC = () => {
           ) : (
             <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
               <p className="text-sm font-medium text-red-800 dark:text-red-400 mb-3">
-                Are you absolutely sure? This will delete ALL data.
+                Are you absolutely sure? This will delete ALL data from this device AND the cloud.
               </p>
               <div className="flex gap-3">
                 <button
                   type="button"
                   onClick={handleResetData}
-                  className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium"
+                  disabled={resetting}
+                  className="px-4 py-2 bg-red-500 hover:bg-red-600 disabled:bg-red-300 text-white rounded-lg text-sm font-medium"
                 >
-                  Yes, Reset Everything
+                  {resetting ? 'Resetting...' : 'Yes, Reset Everything'}
                 </button>
                 <button
                   type="button"

@@ -332,11 +332,19 @@ export const PointOfSale: React.FC = () => {
                   onClick={() => addToCart(product)}
                   className="p-3 bg-slate-50 dark:bg-slate-700/50 rounded-lg border border-slate-200 dark:border-slate-600 hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-all text-left group"
                 >
-                  <div className="w-12 h-12 bg-slate-200 dark:bg-slate-600 rounded-lg flex items-center justify-center mb-2 group-hover:bg-emerald-100 dark:group-hover:bg-emerald-800/30">
-                    <ShoppingCart
-                      size={20}
-                      className="text-slate-400 group-hover:text-emerald-500"
-                    />
+                  <div className="w-12 h-12 bg-slate-200 dark:bg-slate-600 rounded-lg flex items-center justify-center mb-2 group-hover:bg-emerald-100 dark:group-hover:bg-emerald-800/30 overflow-hidden">
+                    {product.imageUrl ? (
+                      <img
+                        src={product.imageUrl}
+                        alt={product.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ShoppingCart
+                        size={20}
+                        className="text-slate-400 group-hover:text-emerald-500"
+                      />
+                    )}
                   </div>
                   <p className="font-medium text-slate-800 dark:text-white text-sm truncate">
                     {product.name}

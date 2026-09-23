@@ -1,16 +1,27 @@
 import type {
+  AccountBalance,
+  AuditLog,
   Branch,
   BranchStock,
+  Capital,
   Category,
   CreditSale,
   Customer,
   Expense,
+  Notification,
   Product,
   Sale,
+  SaleReturn,
+  StockAddition,
+  StockMovement,
   StockRequest,
+  StockTransfer,
   Supplier,
+  SystemSettings,
   User,
 } from '../types';
+import { supabase, isSupabaseConfigured } from './supabase';
+import * as seed from '../data/seedData';
 
 declare global {
   interface ImportMeta {
@@ -18,42 +29,41 @@ declare global {
   }
 }
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api';
-
-type ApiList<T> = { results?: T[] } | T[];
-
-const getToken = () => localStorage.getItem('jj-fresh-access-token');
-const setTokens = (access: string, refresh: string) => {
-  localStorage.setItem('jj-fresh-access-token', access);
-  localStorage.setItem('jj-fresh-refresh-token', refresh);
-};
-
 export const clearApiTokens = () => {
   localStorage.removeItem('jj-fresh-access-token');
   localStorage.removeItem('jj-fresh-refresh-token');
 };
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const headers = new Headers(options.headers);
-  headers.set('Content-Type', 'application/json');
-  const token = getToken();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
-
-  const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `API request failed: ${response.status}`);
-  }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+async function sha256Hex(text: string): Promise<string> {
+  const data = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
-async function list<T>(path: string): Promise<T[]> {
-  const data = await request<ApiList<T>>(path);
-  return Array.isArray(data) ? data : data.results || [];
-}
+const guardConfigured = () => {
+  if (!isSupabaseConfigured) throw new Error('Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+};
 
-const userFromApi = (u: any): User => ({
+// ---------- Mappers: app <-> db (snake_case) ----------
+
+const userToDb = (u: User, passwordHash?: string) => ({
+  id: u.id,
+  username: u.username,
+  email: u.email || '',
+  password_hash: passwordHash,
+  first_name: u.firstName,
+  last_name: u.lastName,
+  role: u.role,
+  branch_id: u.branchId || null,
+  is_active: u.isActive,
+  created_at: u.createdAt,
+  last_login: u.lastLogin || null,
+  avatar: u.avatar || null,
+});
+
+const userFromDb = (u: any): User => ({
   id: String(u.id),
   username: u.username,
   email: u.email || '',
@@ -61,104 +71,285 @@ const userFromApi = (u: any): User => ({
   firstName: u.first_name || '',
   lastName: u.last_name || '',
   role: u.role,
-  branchId: u.branch ? String(u.branch) : null,
+  branchId: u.branch_id || null,
   isActive: u.is_active,
-  createdAt: u.date_joined || new Date().toISOString(),
+  createdAt: u.created_at,
+  lastLogin: u.last_login || undefined,
+  avatar: u.avatar || undefined,
 });
 
-const branchFromApi = (b: any): Branch => ({
-  id: String(b.id), name: b.name, address: b.address || '', phone: b.phone || '', email: b.email || '',
-  manager: '', isActive: b.is_active, createdAt: b.created_at,
-});
+const branchToDb = (b: Branch) => ({ id: b.id, name: b.name, address: b.address, phone: b.phone, email: b.email, manager: b.manager, is_active: b.isActive, created_at: b.createdAt });
+const branchFromDb = (b: any): Branch => ({ id: String(b.id), name: b.name, address: b.address || '', phone: b.phone || '', email: b.email || '', manager: b.manager || '', isActive: b.is_active, createdAt: b.created_at });
 
-const categoryFromApi = (c: any): Category => ({ id: String(c.id), name: c.name, description: c.description || '', isActive: c.is_active });
+const categoryToDb = (c: Category) => ({ id: c.id, name: c.name, description: c.description, is_active: c.isActive });
+const categoryFromDb = (c: any): Category => ({ id: String(c.id), name: c.name, description: c.description || '', isActive: c.is_active });
 
-const supplierFromApi = (s: any): Supplier => ({
-  id: String(s.id), name: s.name, contactPerson: s.contact_person || '', phone: s.phone || '', email: s.email || '',
-  address: s.address || '', isActive: s.is_active, createdAt: s.created_at,
-});
+const supplierToDb = (s: Supplier) => ({ id: s.id, name: s.name, contact_person: s.contactPerson, phone: s.phone, email: s.email, address: s.address, is_active: s.isActive, created_at: s.createdAt });
+const supplierFromDb = (s: any): Supplier => ({ id: String(s.id), name: s.name, contactPerson: s.contact_person || '', phone: s.phone || '', email: s.email || '', address: s.address || '', isActive: s.is_active, createdAt: s.created_at });
 
-const customerFromApi = (c: any): Customer => ({
-  id: String(c.id), name: c.name, phone: c.phone || '', email: c.email || '', address: c.address || '',
-  creditBalance: Number(c.credit_balance || 0), totalPurchases: Number(c.total_purchases || 0),
-  createdAt: c.created_at, isActive: c.is_active,
-});
+const customerToDb = (c: Customer) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email || null, address: c.address || null, credit_balance: c.creditBalance, total_purchases: c.totalPurchases, created_at: c.createdAt, is_active: c.isActive });
+const customerFromDb = (c: any): Customer => ({ id: String(c.id), name: c.name, phone: c.phone || '', email: c.email || undefined, address: c.address || undefined, creditBalance: Number(c.credit_balance || 0), totalPurchases: Number(c.total_purchases || 0), createdAt: c.created_at, isActive: c.is_active });
 
-const productFromApi = (p: any): Product => ({
-  id: String(p.id), name: p.name, sku: p.sku, barcode: p.barcode || '', categoryId: String(p.category),
-  supplierId: p.supplier ? String(p.supplier) : '', description: p.description || '', buyingPrice: Number(p.buying_price),
-  sellingPrice: Number(p.selling_price), vatPercent: Number(p.vat_percent || 0), minimumStock: Number(p.minimum_stock || 0),
-  expiryDate: p.expiry_date || undefined, imageUrl: p.image || undefined, isActive: p.is_active, createdAt: p.created_at,
-});
+const productToDb = (p: Product) => ({ id: p.id, name: p.name, sku: p.sku, barcode: p.barcode, category_id: p.categoryId, supplier_id: p.supplierId || null, description: p.description, buying_price: p.buyingPrice, selling_price: p.sellingPrice, vat_percent: p.vatPercent, minimum_stock: p.minimumStock, expiry_date: p.expiryDate || null, image_url: p.imageUrl || null, is_active: p.isActive, created_at: p.createdAt });
+const productFromDb = (p: any): Product => ({ id: String(p.id), name: p.name, sku: p.sku, barcode: p.barcode || '', categoryId: String(p.category_id), supplierId: p.supplier_id ? String(p.supplier_id) : '', description: p.description || '', buyingPrice: Number(p.buying_price), sellingPrice: Number(p.selling_price), vatPercent: Number(p.vat_percent || 0), minimumStock: Number(p.minimum_stock || 0), expiryDate: p.expiry_date || undefined, imageUrl: p.image_url || undefined, isActive: p.is_active, createdAt: p.created_at });
 
-const stockFromApi = (s: any): BranchStock => ({
-  id: String(s.id), productId: String(s.product), branchId: String(s.branch), quantity: Number(s.quantity), lastUpdated: s.last_updated,
-});
+const stockToDb = (s: BranchStock) => ({ id: s.id, product_id: s.productId, branch_id: s.branchId, quantity: s.quantity, last_updated: s.lastUpdated });
+const stockFromDb = (s: any): BranchStock => ({ id: String(s.id), productId: String(s.product_id), branchId: String(s.branch_id), quantity: Number(s.quantity), lastUpdated: s.last_updated });
 
-const saleFromApi = (s: any): Sale => ({
-  id: String(s.id), invoiceNumber: s.invoice_number, branchId: String(s.branch), customerId: s.customer ? String(s.customer) : undefined,
-  userId: String(s.cashier), items: (s.items || []).map((i: any) => ({
-    id: String(i.id), productId: String(i.product), quantity: Number(i.quantity), unitPrice: Number(i.unit_price),
-    discount: Number(i.discount || 0), vatAmount: Number(i.vat_amount || 0), total: Number(i.total),
-  })), subtotal: Number(s.subtotal), totalDiscount: Number(s.total_discount || 0), totalVat: Number(s.total_vat || 0),
-  totalAmount: Number(s.total_amount), amountPaid: Number(s.amount_paid), balance: Number(s.balance || 0),
-  paymentMethod: s.payment_method, profit: Number(s.profit || 0), createdAt: s.created_at, isReturned: s.is_returned,
-});
+const movementToDb = (m: StockMovement) => ({ id: m.id, product_id: m.productId, branch_id: m.branchId, movement_type: m.movementType, quantity: m.quantity, previous_stock: m.previousStock, new_stock: m.newStock, reason: m.reason, user_id: m.userId, reference_id: m.referenceId || null, created_at: m.createdAt });
+const movementFromDb = (m: any): StockMovement => ({ id: String(m.id), productId: String(m.product_id), branchId: String(m.branch_id), movementType: m.movement_type, quantity: Number(m.quantity), previousStock: Number(m.previous_stock), newStock: Number(m.new_stock), reason: m.reason || '', userId: String(m.user_id || ''), referenceId: m.reference_id || undefined, createdAt: m.created_at });
 
-const creditFromApi = (c: any): CreditSale => ({
-  id: String(c.id), saleId: String(c.sale), customerId: String(c.customer), branchId: String(c.branch),
-  totalAmount: Number(c.total_amount), amountPaid: Number(c.amount_paid), balance: Number(c.balance),
-  dueDate: c.due_date || undefined, status: c.status, createdAt: c.created_at, updatedAt: c.updated_at,
-});
+const transferToDb = (t: StockTransfer) => ({ id: t.id, from_branch_id: t.fromBranchId, to_branch_id: t.toBranchId, status: t.status, notes: t.notes, created_by: t.createdBy, created_at: t.createdAt, completed_at: t.completedAt || null });
+const transferFromDb = (t: any, items: any[] = []): StockTransfer => ({ id: String(t.id), fromBranchId: String(t.from_branch_id), toBranchId: String(t.to_branch_id), status: t.status, notes: t.notes || '', createdBy: String(t.created_by || ''), createdAt: t.created_at, completedAt: t.completed_at || undefined, items: items.map((i) => ({ productId: String(i.product_id), quantity: Number(i.quantity), receivedQuantity: i.received_quantity != null ? Number(i.received_quantity) : undefined })) });
 
-const expenseFromApi = (e: any): Expense => ({
-  id: String(e.id), branchId: String(e.branch), category: e.category, description: e.description,
-  amount: Number(e.amount), date: e.date, recordedBy: e.recorded_by ? String(e.recorded_by) : '', createdAt: e.created_at,
-});
+const saleToDb = (s: Sale) => ({ id: s.id, invoice_number: s.invoiceNumber, branch_id: s.branchId, customer_id: s.customerId || null, user_id: s.userId, subtotal: s.subtotal, total_discount: s.totalDiscount, total_vat: s.totalVat, total_amount: s.totalAmount, amount_paid: s.amountPaid, balance: s.balance, payment_method: s.paymentMethod, profit: s.profit, created_at: s.createdAt, is_returned: s.isReturned, return_id: s.returnId || null });
+const saleItemToDb = (saleId: string, i: any) => ({ id: i.id, sale_id: saleId, product_id: i.productId, quantity: i.quantity, unit_price: i.unitPrice, discount: i.discount, vat_amount: i.vatAmount, total: i.total });
+const saleFromDb = (s: any, items: any[] = []): Sale => ({ id: String(s.id), invoiceNumber: s.invoice_number, branchId: String(s.branch_id), customerId: s.customer_id ? String(s.customer_id) : undefined, userId: String(s.user_id || ''), items: items.map((i) => ({ id: String(i.id), productId: String(i.product_id), quantity: Number(i.quantity), unitPrice: Number(i.unit_price), discount: Number(i.discount || 0), vatAmount: Number(i.vat_amount || 0), total: Number(i.total) })), subtotal: Number(s.subtotal), totalDiscount: Number(s.total_discount || 0), totalVat: Number(s.total_vat || 0), totalAmount: Number(s.total_amount), amountPaid: Number(s.amount_paid), balance: Number(s.balance || 0), paymentMethod: s.payment_method, profit: Number(s.profit || 0), createdAt: s.created_at, isReturned: s.is_returned, returnId: s.return_id || undefined });
 
-const stockRequestFromApi = (r: any): StockRequest => ({
-  id: String(r.id), requestNumber: r.request_number, branchId: String(r.branch), requestedBy: String(r.requested_by),
-  items: (r.items || []).map((i: any) => ({ productId: String(i.product), requestedQuantity: Number(i.requested_quantity), approvedQuantity: i.approved_quantity ? Number(i.approved_quantity) : undefined, unitCost: Number(i.unit_cost), totalCost: Number(i.total_cost) })),
-  totalCost: Number(r.total_cost || 0), status: r.status, notes: r.notes || '', approvedBy: r.approved_by ? String(r.approved_by) : undefined,
-  approvedAt: r.approved_at || undefined, rejectionReason: r.rejection_reason || undefined, createdAt: r.created_at, updatedAt: r.updated_at,
-});
+const returnToDb = (r: SaleReturn) => ({ id: r.id, sale_id: r.saleId, branch_id: r.branchId, reason: r.reason, total_refund: r.totalRefund, processed_by: r.processedBy, created_at: r.createdAt });
+
+const notificationToDb = (n: Notification) => ({ id: n.id, type: n.type, title: n.title, message: n.message, branch_id: n.branchId || null, is_read: n.isRead, created_at: n.createdAt });
+const notificationFromDb = (n: any): Notification => ({ id: String(n.id), type: n.type, title: n.title, message: n.message, branchId: n.branch_id || undefined, isRead: n.is_read, createdAt: n.created_at });
+
+const auditToDb = (a: AuditLog) => ({ id: a.id, action: a.action, module: a.module, description: a.description, user_id: a.userId, branch_id: a.branchId || null, ip_address: a.ipAddress || null, metadata: a.metadata || null, created_at: a.createdAt });
+const auditFromDb = (a: any): AuditLog => ({ id: String(a.id), action: a.action, module: a.module, description: a.description, userId: String(a.user_id || ''), branchId: a.branch_id || undefined, ipAddress: a.ip_address || undefined, metadata: a.metadata || undefined, createdAt: a.created_at });
+
+const settingsToDb = (s: SystemSettings) => ({ id: 'settings-1', business_name: s.businessName, business_address: s.businessAddress, business_phone: s.businessPhone, business_email: s.businessEmail, tax_rate: s.taxRate, currency: s.currency, low_stock_threshold: s.lowStockThreshold, receipt_footer: s.receiptFooter });
+const settingsFromDb = (s: any): SystemSettings => ({ businessName: s.business_name, businessAddress: s.business_address || '', businessPhone: s.business_phone || '', businessEmail: s.business_email || '', taxRate: Number(s.tax_rate || 0), currency: s.currency, lowStockThreshold: Number(s.low_stock_threshold || 0), receiptFooter: s.receipt_footer || '' });
+
+const expenseToDb = (e: Expense) => ({ id: e.id, branch_id: e.branchId, category: e.category, description: e.description, amount: e.amount, date: e.date, recorded_by: e.recordedBy || null, created_at: e.createdAt });
+const expenseFromDb = (e: any): Expense => ({ id: String(e.id), branchId: String(e.branch_id), category: e.category, description: e.description || '', amount: Number(e.amount), date: e.date, recordedBy: e.recorded_by ? String(e.recorded_by) : '', createdAt: e.created_at });
+
+const creditToDb = (c: CreditSale) => ({ id: c.id, sale_id: c.saleId, customer_id: c.customerId, branch_id: c.branchId, total_amount: c.totalAmount, amount_paid: c.amountPaid, balance: c.balance, due_date: c.dueDate || null, status: c.status, created_at: c.createdAt, updated_at: c.updatedAt });
+const creditFromDb = (c: any): CreditSale => ({ id: String(c.id), saleId: String(c.sale_id), customerId: String(c.customer_id), branchId: String(c.branch_id), totalAmount: Number(c.total_amount), amountPaid: Number(c.amount_paid), balance: Number(c.balance), dueDate: c.due_date || undefined, status: c.status, createdAt: c.created_at, updatedAt: c.updated_at });
+
+const balanceToDb = (b: AccountBalance) => ({ id: b.id, branch_id: b.branchId, opening_balance: b.openingBalance, total_sales: b.totalSales, total_expenses: b.totalExpenses, total_received: b.totalReceived, current_balance: b.currentBalance, last_updated: b.lastUpdated });
+const balanceFromDb = (b: any): AccountBalance => ({ id: String(b.id), branchId: String(b.branch_id), openingBalance: Number(b.opening_balance), totalSales: Number(b.total_sales), totalExpenses: Number(b.total_expenses), totalReceived: Number(b.total_received), currentBalance: Number(b.current_balance), lastUpdated: b.last_updated });
+
+const capitalToDb = (c: Capital) => ({ id: c.id, branch_id: c.branchId, initial_capital: c.initialCapital, additional_capital: c.additionalCapital, total_capital: c.totalCapital, stock_value: c.stockValue, cash_in_hand: c.cashInHand, last_updated: c.lastUpdated });
+const capitalFromDb = (c: any): Capital => ({ id: String(c.id), branchId: String(c.branch_id), initialCapital: Number(c.initial_capital), additionalCapital: Number(c.additional_capital), totalCapital: Number(c.total_capital), stockValue: Number(c.stock_value), cashInHand: Number(c.cash_in_hand), lastUpdated: c.last_updated });
+
+const requestToDb = (r: StockRequest) => ({ id: r.id, request_number: r.requestNumber, branch_id: r.branchId, requested_by: r.requestedBy, total_cost: r.totalCost, status: r.status, notes: r.notes || '', approved_by: r.approvedBy || null, approved_at: r.approvedAt || null, rejection_reason: r.rejectionReason || null, created_at: r.createdAt, updated_at: r.updatedAt });
+const requestItemToDb = (requestId: string, i: any) => ({ id: `${requestId}-${i.productId}`, request_id: requestId, product_id: i.productId, requested_quantity: i.requestedQuantity, approved_quantity: i.approvedQuantity ?? null, unit_cost: i.unitCost, total_cost: i.totalCost });
+const requestFromDb = (r: any, items: any[] = []): StockRequest => ({ id: String(r.id), requestNumber: r.request_number, branchId: String(r.branch_id), requestedBy: String(r.requested_by || ''), items: items.map((i) => ({ productId: String(i.product_id), requestedQuantity: Number(i.requested_quantity), approvedQuantity: i.approved_quantity != null ? Number(i.approved_quantity) : undefined, unitCost: Number(i.unit_cost), totalCost: Number(i.total_cost) })), totalCost: Number(r.total_cost || 0), status: r.status, notes: r.notes || '', approvedBy: r.approved_by ? String(r.approved_by) : undefined, approvedAt: r.approved_at || undefined, rejectionReason: r.rejection_reason || undefined, createdAt: r.created_at, updatedAt: r.updated_at });
+
+const additionToDb = (a: StockAddition) => ({ id: a.id, request_id: a.requestId, branch_id: a.branchId, added_by: a.addedBy, items: a.items, total_cost: a.totalCost, added_at: a.addedAt });
+const additionFromDb = (a: any): StockAddition => ({ id: String(a.id), requestId: String(a.request_id), branchId: String(a.branch_id), addedBy: String(a.added_by || ''), items: a.items || [], totalCost: Number(a.total_cost), addedAt: a.added_at });
+
+const upsert = async (table: string, row: Record<string, unknown>) => {
+  guardConfigured();
+  const { error } = await supabase.from(table).upsert(row);
+  if (error) throw error;
+};
+
+// ---------- Seed / bootstrap ----------
+
+export async function bootstrap() {
+  if (!isSupabaseConfigured) return;
+  try {
+    const { data, error } = await supabase.from('branches').select('id').limit(1);
+    if (error) throw error;
+    if (data && data.length > 0) return;
+
+    const passwordHash = await sha256Hex('1234');
+    const seedUsers = seed.users.map((u) => userToDb(u, passwordHash));
+    const seedSettings = settingsToDb(seed.defaultSettings);
+
+    await Promise.all([
+      supabase.from('system_settings').upsert(seedSettings),
+      supabase.from('users').insert(seedUsers),
+      supabase.from('branches').insert(seed.branches.map(branchToDb)),
+      supabase.from('categories').insert(seed.categories.map(categoryToDb)),
+      supabase.from('suppliers').insert(seed.suppliers.map(supplierToDb)),
+      supabase.from('customers').insert(seed.customers.map(customerToDb)),
+      supabase.from('products').insert(seed.products.map(productToDb)),
+      supabase.from('branch_stock').insert(seed.branchStocks.map(stockToDb)),
+      supabase.from('sales').insert(seed.sales.map(saleToDb)),
+      supabase.from('credit_sales').insert(seed.creditSales.map(creditToDb)),
+      supabase.from('expenses').insert(seed.expenses.map(expenseToDb)),
+      supabase.from('stock_transfers').insert(seed.stockTransfers.map(transferToDb)),
+      supabase.from('notifications').insert(seed.notifications.map(notificationToDb)),
+      supabase.from('audit_logs').insert(seed.auditLogs.map(auditToDb)),
+      supabase.from('account_balances').insert(seed.accountBalances.map(balanceToDb)),
+      supabase.from('capitals').insert(seed.capitals.map(capitalToDb)),
+      supabase.from('stock_requests').insert(seed.stockRequests.map(requestToDb)),
+      supabase.from('stock_additions').insert(seed.stockAdditions.map(additionToDb)),
+    ]);
+
+    const saleItems = seed.sales.flatMap((s) => s.items.map((i) => saleItemToDb(s.id, i)));
+    const requestItems = seed.stockRequests.flatMap((r) => r.items.map((i) => requestItemToDb(r.id, i)));
+    const transferItems = seed.stockTransfers.flatMap((t) => t.items.map((i) => ({ id: `${t.id}-${i.productId}`, transfer_id: t.id, product_id: i.productId, quantity: i.quantity, received_quantity: i.receivedQuantity ?? null })));
+    if (saleItems.length) await supabase.from('sale_items').insert(saleItems);
+    if (requestItems.length) await supabase.from('stock_request_items').insert(requestItems);
+    if (transferItems.length) await supabase.from('transfer_items').insert(transferItems);
+
+    console.log('Supabase seeded with demo data.');
+  } catch (e) {
+    console.warn('Supabase bootstrap skipped (is the database schema created?):', e);
+  }
+}
+
+// ---------- API ----------
+
+const fetchAll = async <T>(table: string, mapper: (row: any) => T): Promise<T[]> => {
+  guardConfigured();
+  const { data, error } = await supabase.from(table).select('*');
+  if (error) throw error;
+  return (data || []).map(mapper);
+};
 
 export const api = {
-  async login(username: string, password: string) {
-    const token = await request<{ access: string; refresh: string }>('/auth/token/', {
-      method: 'POST', body: JSON.stringify({ username, password }),
-    });
-    setTokens(token.access, token.refresh);
-    return api.me();
+  async login(username: string, password: string): Promise<User> {
+    guardConfigured();
+    await bootstrap();
+    const hash = await sha256Hex(password);
+    const { data, error } = await supabase
+      .from('users')
+      .select('*')
+      .eq('username', username)
+      .eq('password_hash', hash)
+      .eq('is_active', true)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('Invalid username or password');
+    return userFromDb(data);
   },
-  async me() { return userFromApi(await request('/me/')); },
+
   async loadAll() {
-    const [branches, categories, suppliers, customers, products, branchStocks, sales, creditSales, expenses, stockRequests] = await Promise.all([
-      list<any>('/branches/').then((x) => x.map(branchFromApi)),
-      list<any>('/categories/').then((x) => x.map(categoryFromApi)),
-      list<any>('/suppliers/').then((x) => x.map(supplierFromApi)),
-      list<any>('/customers/').then((x) => x.map(customerFromApi)),
-      list<any>('/products/').then((x) => x.map(productFromApi)),
-      list<any>('/branch-stock/').then((x) => x.map(stockFromApi)),
-      list<any>('/sales/').then((x) => x.map(saleFromApi)),
-      list<any>('/credit-sales/').then((x) => x.map(creditFromApi)),
-      list<any>('/expenses/').then((x) => x.map(expenseFromApi)),
-      list<any>('/stock-requests/').then((x) => x.map(stockRequestFromApi)),
+    const [
+      users, branches, categories, suppliers, customers, products, branchStocks,
+      stockMovements, sales, stockTransfers, notifications, auditLogs, expenses,
+      creditSales, accountBalances, capitals, stockRequests, stockAdditions,
+      saleItems, requestItemRows, transferItemRows,
+    ] = await Promise.all([
+      fetchAll('users', userFromDb),
+      fetchAll('branches', branchFromDb),
+      fetchAll('categories', categoryFromDb),
+      fetchAll('suppliers', supplierFromDb),
+      fetchAll('customers', customerFromDb),
+      fetchAll('products', productFromDb),
+      fetchAll('branch_stock', stockFromDb),
+      fetchAll('stock_movements', movementFromDb),
+      fetchAll('sales', (r) => r),
+      fetchAll('stock_transfers', (r) => r),
+      fetchAll('notifications', notificationFromDb),
+      fetchAll('audit_logs', auditFromDb),
+      fetchAll('expenses', expenseFromDb),
+      fetchAll('credit_sales', creditFromDb),
+      fetchAll('account_balances', balanceFromDb),
+      fetchAll('capitals', capitalFromDb),
+      fetchAll('stock_requests', (r) => r),
+      fetchAll('stock_additions', additionFromDb),
+      fetchAll('sale_items', (i) => i),
+      fetchAll('stock_request_items', (i) => i),
+      fetchAll('transfer_items', (i) => i),
     ]);
-    return { branches, categories, suppliers, customers, products, branchStocks, sales, creditSales, expenses, stockRequests };
+
+    const salesByItem: Record<string, any[]> = {};
+    saleItems.forEach((i) => { (salesByItem[i.sale_id] = salesByItem[i.sale_id] || []).push(i); });
+    const requestsByItem: Record<string, any[]> = {};
+    requestItemRows.forEach((i) => { (requestsByItem[i.request_id] = requestsByItem[i.request_id] || []).push(i); });
+    const transfersByItem: Record<string, any[]> = {};
+    transferItemRows.forEach((i) => { (transfersByItem[i.transfer_id] = transfersByItem[i.transfer_id] || []).push(i); });
+
+    return {
+      users,
+      branches,
+      categories,
+      suppliers,
+      customers,
+      products,
+      branchStocks,
+      stockMovements,
+      sales: sales.map((raw: any) => saleFromDb(raw, salesByItem[raw.id] || [])),
+      stockTransfers: stockTransfers.map((raw: any) => transferFromDb(raw, transfersByItem[raw.id] || [])),
+      notifications,
+      auditLogs,
+      settings: await api.loadSettings(),
+      expenses,
+      creditSales,
+      accountBalances,
+      capitals,
+      stockRequests: stockRequests.map((raw: any) => requestFromDb(raw, requestsByItem[raw.id] || [])),
+      stockAdditions,
+    };
   },
-  async createSale(sale: Sale) {
-    return saleFromApi(await request('/sales/', { method: 'POST', body: JSON.stringify({
-      invoice_number: sale.invoiceNumber, branch: Number(sale.branchId), customer: sale.customerId ? Number(sale.customerId) : null,
-      subtotal: sale.subtotal, total_discount: sale.totalDiscount, total_vat: sale.totalVat, total_amount: sale.totalAmount,
-      amount_paid: sale.amountPaid, balance: sale.balance, payment_method: sale.paymentMethod,
-      items: sale.items.map((i) => ({ product: Number(i.productId), quantity: i.quantity, unit_price: i.unitPrice, discount: i.discount, vat_amount: i.vatAmount, total: i.total })),
-    }) }));
+
+  async loadSettings(): Promise<SystemSettings> {
+    try {
+      const { data, error } = await supabase.from('system_settings').select('*').eq('id', 'settings-1').maybeSingle();
+      if (!error && data) return settingsFromDb(data);
+    } catch (e) {
+      console.warn('Failed to load settings:', e);
+    }
+    return seed.defaultSettings;
   },
-  async createExpense(expense: Expense) {
-    return expenseFromApi(await request('/expenses/', { method: 'POST', body: JSON.stringify({ branch: Number(expense.branchId), category: expense.category, description: expense.description, amount: expense.amount, date: expense.date }) }));
+
+  // ---------- Writes ----------
+
+  async saveUser(user: User) {
+    const passwordHash = user.password ? await sha256Hex(user.password) : undefined;
+    await upsert('users', userToDb(user, passwordHash));
   },
-  async payCreditSale(id: string, amount: number) {
-    return creditFromApi(await request(`/credit-sales/${id}/pay/`, { method: 'POST', body: JSON.stringify({ amount }) }));
+  async saveBranch(branch: Branch) { await upsert('branches', branchToDb(branch)); },
+  async saveCategory(category: Category) { await upsert('categories', categoryToDb(category)); },
+  async saveSupplier(supplier: Supplier) { await upsert('suppliers', supplierToDb(supplier)); },
+  async saveCustomer(customer: Customer) { await upsert('customers', customerToDb(customer)); },
+  async saveProduct(product: Product) { await upsert('products', productToDb(product)); },
+  async saveBranchStock(stock: BranchStock) { await upsert('branch_stock', stockToDb(stock)); },
+  async saveStockMovement(movement: StockMovement) { await upsert('stock_movements', movementToDb(movement)); },
+
+  async saveTransfer(transfer: StockTransfer) {
+    guardConfigured();
+    await Promise.all([
+      upsert('stock_transfers', transferToDb(transfer)),
+      supabase.from('transfer_items').delete().eq('transfer_id', transfer.id),
+    ]);
+    if (transfer.items.length) {
+      const { error } = await supabase.from('transfer_items').insert(transfer.items.map((i) => ({ id: `${transfer.id}-${i.productId}`, transfer_id: transfer.id, product_id: i.productId, quantity: i.quantity, received_quantity: i.receivedQuantity ?? null })));
+      if (error) throw error;
+    }
   },
+
+  async saveSale(sale: Sale) {
+    guardConfigured();
+    await Promise.all([
+      upsert('sales', saleToDb(sale)),
+      supabase.from('sale_items').delete().eq('sale_id', sale.id),
+    ]);
+    if (sale.items.length) {
+      const { error } = await supabase.from('sale_items').insert(sale.items.map((i) => saleItemToDb(sale.id, i)));
+      if (error) throw error;
+    }
+  },
+
+  async saveSaleReturn(returnSale: SaleReturn) { await upsert('sale_returns', returnToDb(returnSale)); },
+  async saveNotification(notification: Notification) { await upsert('notifications', notificationToDb(notification)); },
+  async saveAuditLog(log: AuditLog) { await upsert('audit_logs', auditToDb(log)); },
+  async saveSettings(settings: SystemSettings) { await upsert('system_settings', settingsToDb(settings)); },
+  async saveExpense(expense: Expense) { await upsert('expenses', expenseToDb(expense)); },
+
+  async deleteExpense(id: string) {
+    guardConfigured();
+    const { error } = await supabase.from('expenses').delete().eq('id', id);
+    if (error) throw error;
+  },
+
+  async saveCreditSale(creditSale: CreditSale) { await upsert('credit_sales', creditToDb(creditSale)); },
+  async saveAccountBalance(balance: AccountBalance) { await upsert('account_balances', balanceToDb(balance)); },
+  async saveCapital(capital: Capital) { await upsert('capitals', capitalToDb(capital)); },
+
+  async saveStockRequest(request: StockRequest) {
+    guardConfigured();
+    await Promise.all([
+      upsert('stock_requests', requestToDb(request)),
+      supabase.from('stock_request_items').delete().eq('request_id', request.id),
+    ]);
+    if (request.items.length) {
+      const { error } = await supabase.from('stock_request_items').insert(request.items.map((i) => requestItemToDb(request.id, i)));
+      if (error) throw error;
+    }
+  },
+
+  async saveStockAddition(addition: StockAddition) { await upsert('stock_additions', additionToDb(addition)); },
 };

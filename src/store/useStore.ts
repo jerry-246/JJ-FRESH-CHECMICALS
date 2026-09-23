@@ -20,6 +20,7 @@ import {
   Capital,
   StockRequest,
   StockAddition,
+  SaleReturn,
 } from '../types';
 import {
   users as seedUsers,
@@ -42,6 +43,11 @@ import {
   stockAdditions as seedStockAdditions,
 } from '../data/seedData';
 import { api, clearApiTokens } from '../services/api';
+import { isSupabaseConfigured } from '../services/supabase';
+
+const sync = (op: Promise<unknown>) => {
+  if (isSupabaseConfigured) op.catch((e) => console.warn('Supabase sync failed:', e));
+};
 
 interface POSState {
   // Auth
@@ -246,81 +252,112 @@ export const useStore = create<POSState>()(
   },
 
   // User Management
-  addUser: (user) =>
+  addUser: (user) => {
     set((state) => ({
       users: [...state.users, user],
-    })),
+    }));
+    sync(api.saveUser(user));
+  },
 
-  updateUser: (id, updates) =>
+  updateUser: (id, updates) => {
     set((state) => ({
       users: state.users.map((u) => (u.id === id ? { ...u, ...updates } : u)),
-    })),
+    }));
+    const user = get().users.find((u) => u.id === id);
+    if (user) sync(api.saveUser(user));
+  },
 
-  deactivateUser: (id) =>
+  deactivateUser: (id) => {
     set((state) => ({
       users: state.users.map((u) =>
         u.id === id ? { ...u, isActive: false } : u
       ),
-    })),
+    }));
+    const user = get().users.find((u) => u.id === id);
+    if (user) sync(api.saveUser(user));
+  },
 
   // Category Management
-  addCategory: (category) =>
+  addCategory: (category) => {
     set((state) => ({
       categories: [...state.categories, category],
-    })),
+    }));
+    sync(api.saveCategory(category));
+  },
 
-  updateCategory: (id, updates) =>
+  updateCategory: (id, updates) => {
     set((state) => ({
       categories: state.categories.map((c) =>
         c.id === id ? { ...c, ...updates } : c
       ),
-    })),
+    }));
+    const category = get().categories.find((c) => c.id === id);
+    if (category) sync(api.saveCategory(category));
+  },
 
   // Supplier Management
-  addSupplier: (supplier) =>
+  addSupplier: (supplier) => {
     set((state) => ({
       suppliers: [...state.suppliers, supplier],
-    })),
+    }));
+    sync(api.saveSupplier(supplier));
+  },
 
-  updateSupplier: (id, updates) =>
+  updateSupplier: (id, updates) => {
     set((state) => ({
       suppliers: state.suppliers.map((s) =>
         s.id === id ? { ...s, ...updates } : s
       ),
-    })),
+    }));
+    const supplier = get().suppliers.find((s) => s.id === id);
+    if (supplier) sync(api.saveSupplier(supplier));
+  },
 
   // Customer Management
-  addCustomer: (customer) =>
+  addCustomer: (customer) => {
     set((state) => ({
       customers: [...state.customers, customer],
-    })),
+    }));
+    sync(api.saveCustomer(customer));
+  },
 
-  updateCustomer: (id, updates) =>
+  updateCustomer: (id, updates) => {
     set((state) => ({
       customers: state.customers.map((c) =>
         c.id === id ? { ...c, ...updates } : c
       ),
-    })),
+    }));
+    const customer = get().customers.find((c) => c.id === id);
+    if (customer) sync(api.saveCustomer(customer));
+  },
 
   // Product Management
-  addProduct: (product) =>
+  addProduct: (product) => {
     set((state) => ({
       products: [...state.products, product],
-    })),
+    }));
+    sync(api.saveProduct(product));
+  },
 
-  updateProduct: (id, updates) =>
+  updateProduct: (id, updates) => {
     set((state) => ({
       products: state.products.map((p) =>
         p.id === id ? { ...p, ...updates } : p
       ),
-    })),
+    }));
+    const product = get().products.find((p) => p.id === id);
+    if (product) sync(api.saveProduct(product));
+  },
 
-  deactivateProduct: (id) =>
+  deactivateProduct: (id) => {
     set((state) => ({
       products: state.products.map((p) =>
         p.id === id ? { ...p, isActive: false } : p
       ),
-    })),
+    }));
+    const product = get().products.find((p) => p.id === id);
+    if (product) sync(api.saveProduct(product));
+  },
 
   // Stock Management
   updateBranchStock: (productId, branchId, quantity, type, reason) => {
@@ -385,18 +422,27 @@ export const useStore = create<POSState>()(
       userId: currentUser?.id || 'system',
       createdAt: new Date().toISOString(),
     });
+
+    const updatedStock = get().branchStocks.find(
+      (bs) => bs.productId === productId && bs.branchId === branchId
+    );
+    if (updatedStock) sync(api.saveBranchStock(updatedStock));
   },
 
-  addStockMovement: (movement) =>
+  addStockMovement: (movement) => {
     set((state) => ({
       stockMovements: [...state.stockMovements, movement],
-    })),
+    }));
+    sync(api.saveStockMovement(movement));
+  },
 
   // Transfer Management
-  createTransfer: (transfer) =>
+  createTransfer: (transfer) => {
     set((state) => ({
       stockTransfers: [...state.stockTransfers, transfer],
-    })),
+    }));
+    sync(api.saveTransfer(transfer));
+  },
 
   completeTransfer: (id, receivedQuantities) => {
     const { stockTransfers, updateBranchStock } = get();
@@ -433,14 +479,20 @@ export const useStore = create<POSState>()(
           : t
       ),
     }));
+
+    const completedTransfer = get().stockTransfers.find((t) => t.id === id);
+    if (completedTransfer) sync(api.saveTransfer(completedTransfer));
   },
 
-  cancelTransfer: (id) =>
+  cancelTransfer: (id) => {
     set((state) => ({
       stockTransfers: state.stockTransfers.map((t) =>
         t.id === id ? { ...t, status: 'cancelled' } : t
       ),
-    })),
+    }));
+    const cancelledTransfer = get().stockTransfers.find((t) => t.id === id);
+    if (cancelledTransfer) sync(api.saveTransfer(cancelledTransfer));
+  },
 
   // Sale Management
   createSale: (sale) => {
@@ -514,6 +566,12 @@ export const useStore = create<POSState>()(
         });
       }
     });
+
+    sync(api.saveSale(sale));
+    if (sale.customerId && sale.paymentMethod !== 'credit') {
+      const customer = get().customers.find((c) => c.id === sale.customerId);
+      if (customer) sync(api.saveCustomer(customer));
+    }
   },
 
   returnSale: (saleId, reason, returnItems) => {
@@ -537,58 +595,96 @@ export const useStore = create<POSState>()(
         s.id === saleId ? { ...s, isReturned: true } : s
       ),
     }));
+
+    const returnRecord: SaleReturn = {
+      id: `rtn-${Date.now()}`,
+      saleId,
+      branchId: sale.branchId,
+      reason,
+      items: returnItems.map((i) => ({
+        saleItemId: '',
+        productId: i.productId,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        refundAmount: i.quantity * i.unitPrice,
+      })),
+      totalRefund: returnItems.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0),
+      processedBy: get().currentUser?.id || '',
+      createdAt: new Date().toISOString(),
+    };
+    sync(api.saveSaleReturn(returnRecord));
+    const updatedSale = get().sales.find((s) => s.id === saleId);
+    if (updatedSale) sync(api.saveSale(updatedSale));
   },
 
   // Notification Management
-  markNotificationRead: (id) =>
+  markNotificationRead: (id) => {
     set((state) => ({
       notifications: state.notifications.map((n) =>
         n.id === id ? { ...n, isRead: true } : n
       ),
-    })),
+    }));
+    const notification = get().notifications.find((n) => n.id === id);
+    if (notification) sync(api.saveNotification(notification));
+  },
 
-  markAllNotificationsRead: () =>
+  markAllNotificationsRead: () => {
     set((state) => ({
       notifications: state.notifications.map((n) => ({ ...n, isRead: true })),
-    })),
+    }));
+    get().notifications.forEach((n) => sync(api.saveNotification(n)));
+  },
 
-  addNotification: (notification) =>
+  addNotification: (notification) => {
     set((state) => ({
       notifications: [notification, ...state.notifications],
-    })),
+    }));
+    sync(api.saveNotification(notification));
+  },
 
   // Audit Log
-  addAuditLog: (log) =>
+  addAuditLog: (log) => {
     set((state) => ({
       auditLogs: [log, ...state.auditLogs],
-    })),
+    }));
+    sync(api.saveAuditLog(log));
+  },
 
   // Settings
-  updateSettings: (newSettings) =>
+  updateSettings: (newSettings) => {
     set((state) => ({
       settings: { ...state.settings, ...newSettings },
-    })),
+    }));
+    sync(api.saveSettings(get().settings));
+  },
 
   // Expense Management
-  addExpense: (expense) =>
+  addExpense: (expense) => {
     set((state) => ({
       expenses: [...state.expenses, expense],
-    })),
+    }));
+    sync(api.saveExpense(expense));
+  },
 
-  updateExpense: (id, updates) =>
+  updateExpense: (id, updates) => {
     set((state) => ({
       expenses: state.expenses.map((e) =>
         e.id === id ? { ...e, ...updates } : e
       ),
-    })),
+    }));
+    const expense = get().expenses.find((e) => e.id === id);
+    if (expense) sync(api.saveExpense(expense));
+  },
 
-  deleteExpense: (id) =>
+  deleteExpense: (id) => {
     set((state) => ({
       expenses: state.expenses.filter((e) => e.id !== id),
-    })),
+    }));
+    sync(api.deleteExpense(id));
+  },
 
   // Credit Sale Management
-  addCreditSale: (creditSale) =>
+  addCreditSale: (creditSale) => {
     set((state) => {
       const newCreditSales = [...state.creditSales, creditSale];
       const newCustomers = state.customers.map((c) => {
@@ -605,9 +701,13 @@ export const useStore = create<POSState>()(
         creditSales: newCreditSales,
         customers: newCustomers,
       };
-    }),
+    });
+    sync(api.saveCreditSale(creditSale));
+    const customer = get().customers.find((c) => c.id === creditSale.customerId);
+    if (customer) sync(api.saveCustomer(customer));
+  },
 
-  updateCreditSalePayment: (id, amountPaid) =>
+  updateCreditSalePayment: (id, amountPaid) => {
     set((state) => {
       const creditSale = state.creditSales.find((cs) => cs.id === id);
       if (!creditSale) return state;
@@ -640,49 +740,70 @@ export const useStore = create<POSState>()(
           return c;
         }),
       };
-    }),
+    });
+    const updatedCredit = get().creditSales.find((cs) => cs.id === id);
+    if (updatedCredit) sync(api.saveCreditSale(updatedCredit));
+    const creditCustomer = get().customers.find(
+      (c) => c.id === updatedCredit?.customerId
+    );
+    if (creditCustomer) sync(api.saveCustomer(creditCustomer));
+  },
 
   // Account Balance Management
-  updateAccountBalance: (branchId, updates) =>
+  updateAccountBalance: (branchId, updates) => {
     set((state) => ({
       accountBalances: state.accountBalances.map((ab) =>
         ab.branchId === branchId ? { ...ab, ...updates, lastUpdated: new Date().toISOString() } : ab
       ),
-    })),
+    }));
+    const balance = get().accountBalances.find((ab) => ab.branchId === branchId);
+    if (balance) sync(api.saveAccountBalance(balance));
+  },
 
   // Capital Management
-  updateCapital: (branchId, updates) =>
+  updateCapital: (branchId, updates) => {
     set((state) => ({
       capitals: state.capitals.map((c) =>
         c.branchId === branchId ? { ...c, ...updates, lastUpdated: new Date().toISOString() } : c
       ),
-    })),
+    }));
+    const capital = get().capitals.find((c) => c.branchId === branchId);
+    if (capital) sync(api.saveCapital(capital));
+  },
 
   // Stock Request Management
-  createStockRequest: (request) =>
+  createStockRequest: (request) => {
     set((state) => ({
       stockRequests: [...state.stockRequests, request],
-    })),
+    }));
+    sync(api.saveStockRequest(request));
+  },
 
-  approveStockRequest: (id, approvedBy) =>
+  approveStockRequest: (id, approvedBy) => {
     set((state) => ({
       stockRequests: state.stockRequests.map((sr) =>
         sr.id === id
           ? { ...sr, status: 'approved', approvedBy, approvedAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
           : sr
       ),
-    })),
+    }));
+    const request = get().stockRequests.find((sr) => sr.id === id);
+    if (request) sync(api.saveStockRequest(request));
+  },
 
-  rejectStockRequest: (id, rejectedBy, reason) =>
+  rejectStockRequest: (id, rejectedBy, reason) => {
     set((state) => ({
       stockRequests: state.stockRequests.map((sr) =>
         sr.id === id
           ? { ...sr, status: 'rejected', approvedBy: rejectedBy, rejectionReason: reason, updatedAt: new Date().toISOString() }
           : sr
       ),
-    })),
+    }));
+    const request = get().stockRequests.find((sr) => sr.id === id);
+    if (request) sync(api.saveStockRequest(request));
+  },
 
-  completeStockRequest: (id, addition) =>
+  completeStockRequest: (id, addition) => {
     set((state) => ({
       stockRequests: state.stockRequests.map((sr) =>
         sr.id === id
@@ -690,7 +811,11 @@ export const useStore = create<POSState>()(
           : sr
       ),
       stockAdditions: [...state.stockAdditions, addition],
-    })),
+    }));
+    sync(api.saveStockAddition(addition));
+    const request = get().stockRequests.find((sr) => sr.id === id);
+    if (request) sync(api.saveStockRequest(request));
+  },
 
   // Helper Functions
   getBranchStock: (productId, branchId) => {

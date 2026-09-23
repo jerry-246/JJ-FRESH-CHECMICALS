@@ -646,9 +646,12 @@ export const PointOfSale: React.FC = () => {
               {/* For credit sales, show different label */}
               {paymentMethod === 'credit' && amountPaid < cartTotal && (
                 <div className="mb-3 p-3 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-lg">
-                  <p className="text-sm text-orange-700 dark:text-orange-400">
-                    💳 <strong>Credit Sale:</strong> Outstanding balance of{' '}
-                    <strong>{formatCurrency(cartTotal - amountPaid)}</strong> will be added to customer's credit account.
+                  <p className="text-sm text-orange-700 dark:text-orange-400 flex items-start gap-2">
+                    <CreditCard size={16} className="mt-0.5 shrink-0" />
+                    <span>
+                      <strong>Credit Sale:</strong> Outstanding balance of{' '}
+                      <strong>{formatCurrency(cartTotal - amountPaid)}</strong> will be added to customer's credit account.
+                    </span>
                   </p>
                 </div>
               )}

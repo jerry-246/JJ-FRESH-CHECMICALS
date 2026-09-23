@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { FileSpreadsheet, FileText, Download } from 'lucide-react';
+import { FileSpreadsheet, FileText, Download, RefreshCw } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { exportToExcel, exportToPDF, formatCurrencyExport, ReportData } from '../../utils/exportReports';
@@ -444,7 +444,7 @@ export const Reports: React.FC = () => {
               className="flex items-center gap-2 px-3 py-2 bg-slate-600 hover:bg-slate-700 disabled:bg-slate-400 text-white rounded-lg transition-colors text-sm"
               title="Refresh data"
             >
-              <span className={`inline-block ${refreshing ? 'animate-spin' : ''}`}>🔄</span>
+              <RefreshCw size={16} className={`${refreshing ? 'animate-spin' : ''}`} />
               {refreshing ? 'Refreshing...' : 'Refresh'}
             </button>
             <button

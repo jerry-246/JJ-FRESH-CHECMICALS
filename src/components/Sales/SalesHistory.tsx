@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Eye } from 'lucide-react';
+import { Search, Eye, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 
@@ -241,7 +241,7 @@ export const SalesHistory: React.FC = () => {
                   onClick={() => setSelectedSale(null)}
                   className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg"
                 >
-                  ✕
+                  <X size={20} className="text-slate-400" />
                 </button>
               </div>
             </div>

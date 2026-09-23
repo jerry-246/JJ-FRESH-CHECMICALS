@@ -297,7 +297,10 @@ export function exportToPDF(report: ReportData): void {
       </style>
     </head>
     <body>
-      <button class="print-button no-print" onclick="window.print()">📥 Save as PDF / Print</button>
+      <button class="print-button no-print" onclick="window.print()">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 6px;"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        Save as PDF / Print
+      </button>
       
       ${companyHTML}
       

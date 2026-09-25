@@ -232,7 +232,7 @@ export const Users: React.FC = () => {
                   <span className="text-sm text-slate-500">@{user.username}</span>
                   {getRoleBadge(user.role)}
                 </div>
-                <p className="text-sm text-slate-500 mt-2">{branch?.name || 'All Branches'}</p>
+                <p className="text-sm text-slate-500 mt-2">{branch?.name || 'No Branch Assigned'}</p>
                 <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 dark:border-slate-700">
                   <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium ${
                     user.isActive
@@ -300,7 +300,7 @@ export const Users: React.FC = () => {
                     </td>
                     <td className="px-4 py-4">{getRoleBadge(user.role)}</td>
                     <td className="px-4 py-4 text-sm text-slate-600 dark:text-slate-400">
-                      {branch?.name || 'All Branches'}
+                      {branch?.name || 'No Branch Assigned'}
                     </td>
                     <td className="px-4 py-4">
                       <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium ${
@@ -435,13 +435,13 @@ export const Users: React.FC = () => {
                   onChange={(e) => setFormData({ ...formData, branchId: e.target.value })}
                   className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
                 >
-                  <option value="">{formData.role === 'admin' ? 'No Branch (All Branches)' : 'Select Branch'}</option>
+                  <option value="">{formData.role === 'admin' ? 'No Branch Assigned' : 'Select Branch'}</option>
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>{b.name}</option>
                   ))}
                 </select>
                 {formData.role === 'admin' && (
-                  <p className="text-xs text-slate-400 mt-1">Admins without a branch manage all branches.</p>
+                  <p className="text-xs text-slate-400 mt-1">Admins without an assigned branch oversee all branches.</p>
                 )}
               </div>
               <div>

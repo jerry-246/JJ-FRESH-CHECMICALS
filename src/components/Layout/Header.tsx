@@ -45,10 +45,15 @@ export const Header: React.FC<HeaderProps> = ({
               )}
               {pageTitle}
             </h1>
-            {currentBranch && (
+            {currentBranch ? (
               <p className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-1">
                 <MapPin size={14} className="text-emerald-500" />
                 {currentBranch.name}
+              </p>
+            ) : (
+              <p className="text-sm text-slate-400 dark:text-slate-500 flex items-center gap-1">
+                <MapPin size={14} />
+                No Branch Assigned
               </p>
             )}
           </div>
@@ -155,10 +160,15 @@ export const Header: React.FC<HeaderProps> = ({
                     </p>
                     <p className="text-xs text-slate-500 mt-0.5">{currentUser?.email}</p>
                     <p className="text-xs text-slate-500">@{currentUser?.username}</p>
-                    {currentBranch && (
+                    {currentBranch ? (
                       <span className="inline-flex items-center gap-1 mt-2 text-xs bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded">
                         <MapPin size={12} />
                         {currentBranch.name}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 mt-2 text-xs bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 px-2 py-0.5 rounded">
+                        <MapPin size={12} />
+                        No Branch Assigned
                       </span>
                     )}
                   </div>

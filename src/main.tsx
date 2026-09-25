@@ -19,7 +19,7 @@ if (!rootEl) {
   );
 }
 
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !('Capacitor' in window)) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });

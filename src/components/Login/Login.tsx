@@ -62,7 +62,13 @@ export const Login: React.FC = () => {
         setError('Invalid username or password. Please check your credentials.');
       }
     } catch (err) {
-      setError('Unable to sign in right now. Please check your connection and try again.');
+      const message = err instanceof Error ? err.message : '';
+      const isKnown = /No account found|deactivated|Incorrect password|Invalid username|wrong answer|contact your administrator/i.test(message);
+      setError(
+        isKnown
+          ? message
+          : 'Unable to sign in right now. Please check your connection and try again.'
+      );
       reportError(err, 'Login');
     } finally {
       setIsLoading(false);

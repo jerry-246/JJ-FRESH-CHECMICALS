@@ -336,17 +336,28 @@ export const api = {
   async login(username: string, password: string): Promise<User> {
     guardConfigured();
     await bootstrap();
-    const hash = await sha256Hex(password);
-    const { data, error } = await supabase
+    const { data: user, error } = await supabase
       .from('users')
       .select('*')
       .eq('username', username)
-      .eq('password_hash', hash)
       .eq('is_active', true)
       .maybeSingle();
     if (error) throw error;
-    if (!data) throw new Error('Invalid username or password');
-    return userFromDb(data);
+    if (!user) {
+      const { data: anyUser } = await supabase
+        .from('users')
+        .select('is_active')
+        .eq('username', username)
+        .maybeSingle();
+      if (!anyUser) throw new Error('No account found. Check your username.');
+      if (!anyUser.is_active) throw new Error('This account is deactivated. Please contact your administrator.');
+      throw new Error('Incorrect password. Please try again.');
+    }
+    const inputHash = await sha256Hex(password);
+    if (inputHash !== user.password_hash) {
+      throw new Error('Incorrect password. Please try again.');
+    }
+    return userFromDb(user);
   },
 
   async loadAll() {

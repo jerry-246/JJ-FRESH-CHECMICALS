@@ -19,6 +19,7 @@ import { reportError } from '../../utils/errorBus';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ProductThumb } from '../ui/ProductThumb';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { ProductDetails } from './ProductDetails';
 
 export const Products: React.FC = () => {
   const {
@@ -41,6 +42,7 @@ export const Products: React.FC = () => {
   const [view, setView] = useState<ViewMode>('list');
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
   const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
   const [confirmActivateId, setConfirmActivateId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -243,7 +245,8 @@ export const Products: React.FC = () => {
         return (
           <div
             key={product.id}
-            className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden hover:shadow-md transition-shadow"
+            onClick={() => setViewingProduct(product)}
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden hover:shadow-md transition-shadow cursor-pointer"
           >
             <div className="aspect-square bg-slate-100 dark:bg-slate-700">
               <img
@@ -284,7 +287,10 @@ export const Products: React.FC = () => {
                 </span>
               </div>
               {isAdmin && (
-                <div className="flex items-center justify-end gap-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-700">
+                <div
+                  className="flex items-center justify-end gap-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-700"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <button
                     onClick={() => openModal(product)}
                     className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-colors"
@@ -434,7 +440,8 @@ export const Products: React.FC = () => {
                   return (
                     <tr
                       key={product.id}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-700/30"
+                      onClick={() => setViewingProduct(product)}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-700/30 cursor-pointer"
                     >
                       <td className="px-3 md:px-4 py-4">
                         <div className="flex items-center gap-3 min-w-0">
@@ -497,7 +504,10 @@ export const Products: React.FC = () => {
                       </td>
                       {isAdmin && (
                         <td className="px-3 md:px-4 py-4 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div
+                            className="flex items-center justify-end gap-2"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <button
                               onClick={() => openModal(product)}
                               className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-colors"
@@ -835,6 +845,15 @@ export const Products: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ProductDetails
+        product={viewingProduct}
+        onClose={() => setViewingProduct(null)}
+        onEdit={(product) => {
+          setViewingProduct(null);
+          openModal(product);
+        }}
+      />
 
       <ConfirmDialog
         isOpen={confirmDeactivateId !== null}

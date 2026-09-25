@@ -12,7 +12,7 @@ import {
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { Product } from '../../types';
-import { uploadProductImage, api } from '../../services/api';
+import { uploadProductImage } from '../../services/api';
 import { reportError } from '../../utils/errorBus';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ProductThumb } from '../ui/ProductThumb';
@@ -128,27 +128,20 @@ export const Products: React.FC = () => {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      if (editingProduct) {
-        const updated: Product = { ...editingProduct, ...formData };
-        updateProduct(editingProduct.id, updated);
-        await api.saveProduct(updated);
-      } else {
-        const newProduct: Product = {
-          ...formData,
-          id: `prod-${Date.now()}`,
-          isActive: true,
-          createdAt: new Date().toISOString(),
-        };
-        addProduct(newProduct);
-        await api.saveProduct(newProduct);
-      }
-      setShowModal(false);
-    } catch (err) {
-      reportError(err, 'Save product');
+    if (editingProduct) {
+      updateProduct(editingProduct.id, formData);
+    } else {
+      const newProduct: Product = {
+        ...formData,
+        id: `prod-${Date.now()}`,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+      };
+      addProduct(newProduct);
     }
+    setShowModal(false);
   };
 
   const renderGrid = () => (

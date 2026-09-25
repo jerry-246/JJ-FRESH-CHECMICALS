@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, RotateCcw, Image as ImageIcon } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { uploadProductImage, api } from '../../services/api';
+import { uploadProductImage } from '../../services/api';
 import { reportError } from '../../utils/errorBus';
 
 export const Settings: React.FC = () => {
@@ -10,16 +10,11 @@ export const Settings: React.FC = () => {
   const [saved, setSaved] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     updateSettings(formData);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
-    try {
-      await api.saveSettings(formData);
-    } catch (err) {
-      reportError(err, 'Save settings');
-    }
   };
 
   const handleResetData = () => {
@@ -115,11 +110,6 @@ export const Settings: React.FC = () => {
                       setFormData(updated);
                       updateSettings(updated);
                       setSaved(true);
-                      try {
-                        await api.saveSettings(updated);
-                      } catch (saveErr) {
-                        reportError(saveErr, 'Save settings');
-                      }
                       setTimeout(() => setSaved(false), 2000);
                     } catch (err) {
                       reportError(err, 'Logo upload');

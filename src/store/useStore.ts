@@ -47,6 +47,7 @@ import {
   generateInvoiceNumber,
 } from '../data/seedData';
 import { api, clearApiTokens } from '../services/api';
+import { reportError } from '../utils/errorBus';
 
 const AUTH_STORAGE_KEY = 'jj-pos-auth';
 
@@ -292,81 +293,126 @@ export const useStore = create<POSState>()((set, get) => ({
   },
 
   // User Management
-  addUser: (user) =>
+  addUser: (user) => {
     set((state) => ({
       users: [...state.users, user],
-    })),
+    }));
+    void api.saveUser(user).catch((err) => reportError(err, 'Save user'));
+  },
 
-  updateUser: (id, updates) =>
+  updateUser: (id, updates) => {
+    const user = get().users.find((u) => u.id === id);
     set((state) => ({
       users: state.users.map((u) => (u.id === id ? { ...u, ...updates } : u)),
-    })),
+    }));
+    if (user) {
+      void api.saveUser({ ...user, ...updates }).catch((err) => reportError(err, 'Save user'));
+    }
+  },
 
-  deactivateUser: (id) =>
+  deactivateUser: (id) => {
+    const user = get().users.find((u) => u.id === id);
     set((state) => ({
       users: state.users.map((u) =>
         u.id === id ? { ...u, isActive: false } : u
       ),
-    })),
+    }));
+    if (user) {
+      void api.saveUser({ ...user, isActive: false }).catch((err) => reportError(err, 'Save user'));
+    }
+  },
 
   // Category Management
-  addCategory: (category) =>
+  addCategory: (category) => {
     set((state) => ({
       categories: [...state.categories, category],
-    })),
+    }));
+    void api.saveCategory(category).catch((err) => reportError(err, 'Save category'));
+  },
 
-  updateCategory: (id, updates) =>
+  updateCategory: (id, updates) => {
+    const category = get().categories.find((c) => c.id === id);
     set((state) => ({
       categories: state.categories.map((c) =>
         c.id === id ? { ...c, ...updates } : c
       ),
-    })),
+    }));
+    if (category) {
+      void api.saveCategory({ ...category, ...updates }).catch((err) => reportError(err, 'Save category'));
+    }
+  },
 
   // Supplier Management
-  addSupplier: (supplier) =>
+  addSupplier: (supplier) => {
     set((state) => ({
       suppliers: [...state.suppliers, supplier],
-    })),
+    }));
+    void api.saveSupplier(supplier).catch((err) => reportError(err, 'Save supplier'));
+  },
 
-  updateSupplier: (id, updates) =>
+  updateSupplier: (id, updates) => {
+    const supplier = get().suppliers.find((s) => s.id === id);
     set((state) => ({
       suppliers: state.suppliers.map((s) =>
         s.id === id ? { ...s, ...updates } : s
       ),
-    })),
+    }));
+    if (supplier) {
+      void api.saveSupplier({ ...supplier, ...updates }).catch((err) => reportError(err, 'Save supplier'));
+    }
+  },
 
   // Customer Management
-  addCustomer: (customer) =>
+  addCustomer: (customer) => {
     set((state) => ({
       customers: [...state.customers, customer],
-    })),
+    }));
+    void api.saveCustomer(customer).catch((err) => reportError(err, 'Save customer'));
+  },
 
-  updateCustomer: (id, updates) =>
+  updateCustomer: (id, updates) => {
+    const customer = get().customers.find((c) => c.id === id);
     set((state) => ({
       customers: state.customers.map((c) =>
         c.id === id ? { ...c, ...updates } : c
       ),
-    })),
+    }));
+    if (customer) {
+      void api.saveCustomer({ ...customer, ...updates }).catch((err) => reportError(err, 'Save customer'));
+    }
+  },
 
   // Product Management
-  addProduct: (product) =>
+  addProduct: (product) => {
     set((state) => ({
       products: [...state.products, product],
-    })),
+    }));
+    void api.saveProduct(product).catch((err) => reportError(err, 'Save product'));
+  },
 
-  updateProduct: (id, updates) =>
+  updateProduct: (id, updates) => {
+    const product = get().products.find((p) => p.id === id);
     set((state) => ({
       products: state.products.map((p) =>
         p.id === id ? { ...p, ...updates } : p
       ),
-    })),
+    }));
+    if (product) {
+      void api.saveProduct({ ...product, ...updates }).catch((err) => reportError(err, 'Save product'));
+    }
+  },
 
-  deactivateProduct: (id) =>
+  deactivateProduct: (id) => {
+    const product = get().products.find((p) => p.id === id);
     set((state) => ({
       products: state.products.map((p) =>
         p.id === id ? { ...p, isActive: false } : p
       ),
-    })),
+    }));
+    if (product) {
+      void api.saveProduct({ ...product, isActive: false }).catch((err) => reportError(err, 'Save product'));
+    }
+  },
 
   // Stock Management
   updateBranchStock: (productId, branchId, quantity, type, reason) => {
@@ -396,6 +442,16 @@ export const useStore = create<POSState>()((set, get) => ({
         newStock = previousStock + quantity;
     }
 
+    const stockRow: BranchStock = existing
+      ? { ...existing, quantity: newStock, lastUpdated: new Date().toISOString() }
+      : {
+          id: `bs-${Date.now()}`,
+          productId,
+          branchId,
+          quantity: newStock,
+          lastUpdated: new Date().toISOString(),
+        };
+
     if (existing) {
       set((state) => ({
         branchStocks: state.branchStocks.map((bs) =>
@@ -406,18 +462,11 @@ export const useStore = create<POSState>()((set, get) => ({
       }));
     } else {
       set((state) => ({
-        branchStocks: [
-          ...state.branchStocks,
-          {
-            id: `bs-${Date.now()}`,
-            productId,
-            branchId,
-            quantity: newStock,
-            lastUpdated: new Date().toISOString(),
-          },
-        ],
+        branchStocks: [...state.branchStocks, stockRow],
       }));
     }
+
+    void api.saveBranchStock(stockRow).catch((err) => reportError(err, 'Save stock'));
 
     addStockMovement({
       id: `sm-${Date.now()}`,
@@ -433,16 +482,20 @@ export const useStore = create<POSState>()((set, get) => ({
     });
   },
 
-  addStockMovement: (movement) =>
+  addStockMovement: (movement) => {
     set((state) => ({
       stockMovements: [...state.stockMovements, movement],
-    })),
+    }));
+    void api.saveStockMovement(movement).catch((err) => reportError(err, 'Save stock movement'));
+  },
 
   // Transfer Management
-  createTransfer: (transfer) =>
+  createTransfer: (transfer) => {
     set((state) => ({
       stockTransfers: [...state.stockTransfers, transfer],
-    })),
+    }));
+    void api.saveTransfer(transfer).catch((err) => reportError(err, 'Save transfer'));
+  },
 
   completeTransfer: (id, receivedQuantities) => {
     const { stockTransfers, updateBranchStock } = get();
@@ -472,21 +525,30 @@ export const useStore = create<POSState>()((set, get) => ({
       );
     });
 
+    const updatedTransfer: StockTransfer = {
+      ...transfer,
+      status: 'completed',
+      completedAt: new Date().toISOString(),
+    };
     set((state) => ({
       stockTransfers: state.stockTransfers.map((t) =>
-        t.id === id
-          ? { ...t, status: 'completed', completedAt: new Date().toISOString() }
-          : t
+        t.id === id ? updatedTransfer : t
       ),
     }));
+    void api.saveTransfer(updatedTransfer).catch((err) => reportError(err, 'Save transfer'));
   },
 
-  cancelTransfer: (id) =>
+  cancelTransfer: (id) => {
+    const transfer = get().stockTransfers.find((t) => t.id === id);
     set((state) => ({
       stockTransfers: state.stockTransfers.map((t) =>
         t.id === id ? { ...t, status: 'cancelled' } : t
       ),
-    })),
+    }));
+    if (transfer) {
+      void api.saveTransfer({ ...transfer, status: 'cancelled' }).catch((err) => reportError(err, 'Save transfer'));
+    }
+  },
 
   // Sale Management
   createSale: (sale) => {
@@ -560,6 +622,8 @@ export const useStore = create<POSState>()((set, get) => ({
         });
       }
     });
+
+    void api.saveSale(sale).catch((err) => reportError(err, 'Save sale'));
   },
 
   returnSale: (saleId, reason, returnItems) => {
@@ -578,63 +642,91 @@ export const useStore = create<POSState>()((set, get) => ({
       );
     });
 
+    const updatedSale: Sale = { ...sale, isReturned: true };
     set((state) => ({
       sales: state.sales.map((s) =>
-        s.id === saleId ? { ...s, isReturned: true } : s
+        s.id === saleId ? updatedSale : s
       ),
     }));
+    void api.saveSale(updatedSale).catch((err) => reportError(err, 'Save sale return'));
   },
 
   // Notification Management
-  markNotificationRead: (id) =>
+  markNotificationRead: (id) => {
+    const notification = get().notifications.find((n) => n.id === id);
     set((state) => ({
       notifications: state.notifications.map((n) =>
         n.id === id ? { ...n, isRead: true } : n
       ),
-    })),
+    }));
+    if (notification) {
+      void api.saveNotification({ ...notification, isRead: true }).catch((err) => reportError(err, 'Save notification'));
+    }
+  },
 
-  markAllNotificationsRead: () =>
+  markAllNotificationsRead: () => {
+    const notifications = get().notifications;
     set((state) => ({
       notifications: state.notifications.map((n) => ({ ...n, isRead: true })),
-    })),
+    }));
+    notifications.forEach((n) => {
+      if (!n.isRead) {
+        void api.saveNotification({ ...n, isRead: true }).catch((err) => reportError(err, 'Save notification'));
+      }
+    });
+  },
 
-  addNotification: (notification) =>
+  addNotification: (notification) => {
     set((state) => ({
       notifications: [notification, ...state.notifications],
-    })),
+    }));
+    void api.saveNotification(notification).catch((err) => reportError(err, 'Save notification'));
+  },
 
   // Audit Log
-  addAuditLog: (log) =>
+  addAuditLog: (log) => {
     set((state) => ({
       auditLogs: [log, ...state.auditLogs],
-    })),
+    }));
+    void api.saveAuditLog(log).catch((err) => reportError(err, 'Save audit log'));
+  },
 
   // Settings
-  updateSettings: (newSettings) =>
-    set((state) => ({
-      settings: { ...state.settings, ...newSettings },
-    })),
+  updateSettings: (newSettings) => {
+    const merged: SystemSettings = { ...get().settings, ...newSettings };
+    set({ settings: merged });
+    void api.saveSettings(merged).catch((err) => reportError(err, 'Save settings'));
+  },
 
   // Expense Management
-  addExpense: (expense) =>
+  addExpense: (expense) => {
     set((state) => ({
       expenses: [...state.expenses, expense],
-    })),
+    }));
+    void api.saveExpense(expense).catch((err) => reportError(err, 'Save expense'));
+  },
 
-  updateExpense: (id, updates) =>
+  updateExpense: (id, updates) => {
+    const expense = get().expenses.find((e) => e.id === id);
     set((state) => ({
       expenses: state.expenses.map((e) =>
         e.id === id ? { ...e, ...updates } : e
       ),
-    })),
+    }));
+    if (expense) {
+      void api.saveExpense({ ...expense, ...updates }).catch((err) => reportError(err, 'Save expense'));
+    }
+  },
 
-  deleteExpense: (id) =>
+  deleteExpense: (id) => {
     set((state) => ({
       expenses: state.expenses.filter((e) => e.id !== id),
-    })),
+    }));
+    void api.deleteExpense(id).catch((err) => reportError(err, 'Delete expense'));
+  },
 
   // Credit Sale Management
-  addCreditSale: (creditSale) =>
+  addCreditSale: (creditSale) => {
     set((state) => {
       const newCreditSales = [...state.creditSales, creditSale];
       const newCustomers = state.customers.map((c) => {
@@ -651,33 +743,34 @@ export const useStore = create<POSState>()((set, get) => ({
         creditSales: newCreditSales,
         customers: newCustomers,
       };
-    }),
+    });
+    void api.saveCreditSale(creditSale).catch((err) => reportError(err, 'Save credit sale'));
+  },
 
-  updateCreditSalePayment: (id, amountPaid) =>
+  updateCreditSalePayment: (id, amountPaid) => {
+    const creditSale = get().creditSales.find((cs) => cs.id === id);
     set((state) => {
-      const creditSale = state.creditSales.find((cs) => cs.id === id);
-      if (!creditSale) return state;
+      const cs = state.creditSales.find((c) => c.id === id);
+      if (!cs) return state;
 
-      // Calculate new balance for the credit sale
-      const newAmountPaid = creditSale.amountPaid + amountPaid;
-      const newBalance = creditSale.totalAmount - newAmountPaid;
+      const newAmountPaid = cs.amountPaid + amountPaid;
+      const newBalance = cs.totalAmount - newAmountPaid;
 
       return {
-        creditSales: state.creditSales.map((cs) => {
-          if (cs.id === id) {
+        creditSales: state.creditSales.map((c) => {
+          if (c.id === id) {
             return {
-              ...cs,
+              ...c,
               amountPaid: newAmountPaid,
               balance: newBalance,
               status: newBalance <= 0 ? 'paid' : 'partial',
               updatedAt: new Date().toISOString(),
             };
           }
-          return cs;
+          return c;
         }),
-        // Reduce the customer's credit balance by the payment amount
         customers: state.customers.map((c) => {
-          if (c.id === creditSale.customerId) {
+          if (c.id === creditSale?.customerId) {
             return {
               ...c,
               creditBalance: Math.max(0, c.creditBalance - amountPaid),
@@ -686,49 +779,98 @@ export const useStore = create<POSState>()((set, get) => ({
           return c;
         }),
       };
-    }),
+    });
+    if (creditSale) {
+      const newAmountPaid = creditSale.amountPaid + amountPaid;
+      const newBalance = creditSale.totalAmount - newAmountPaid;
+      void api.saveCreditSale({
+        ...creditSale,
+        amountPaid: newAmountPaid,
+        balance: newBalance,
+        status: newBalance <= 0 ? 'paid' : 'partial',
+        updatedAt: new Date().toISOString(),
+      }).catch((err) => reportError(err, 'Save credit sale'));
+    }
+  },
 
   // Account Balance Management
-  updateAccountBalance: (branchId, updates) =>
+  updateAccountBalance: (branchId, updates) => {
+    const balance = get().accountBalances.find((ab) => ab.branchId === branchId);
+    const merged: AccountBalance = balance
+      ? { ...balance, ...updates, lastUpdated: new Date().toISOString() }
+      : { id: `bal-${Date.now()}`, branchId, ...updates, lastUpdated: new Date().toISOString() } as AccountBalance;
     set((state) => ({
       accountBalances: state.accountBalances.map((ab) =>
         ab.branchId === branchId ? { ...ab, ...updates, lastUpdated: new Date().toISOString() } : ab
       ),
-    })),
+    }));
+    void api.saveAccountBalance(merged).catch((err) => reportError(err, 'Save balance'));
+  },
 
   // Capital Management
-  updateCapital: (branchId, updates) =>
+  updateCapital: (branchId, updates) => {
+    const capital = get().capitals.find((c) => c.branchId === branchId);
+    const merged: Capital = capital
+      ? { ...capital, ...updates, lastUpdated: new Date().toISOString() }
+      : { id: `cap-${Date.now()}`, branchId, ...updates, lastUpdated: new Date().toISOString() } as Capital;
     set((state) => ({
       capitals: state.capitals.map((c) =>
         c.branchId === branchId ? { ...c, ...updates, lastUpdated: new Date().toISOString() } : c
       ),
-    })),
+    }));
+    void api.saveCapital(merged).catch((err) => reportError(err, 'Save capital'));
+  },
 
   // Stock Request Management
-  createStockRequest: (request) =>
+  createStockRequest: (request) => {
     set((state) => ({
       stockRequests: [...state.stockRequests, request],
-    })),
+    }));
+    void api.saveStockRequest(request).catch((err) => reportError(err, 'Save stock request'));
+  },
 
-  approveStockRequest: (id, approvedBy) =>
+  approveStockRequest: (id, approvedBy) => {
+    const request = get().stockRequests.find((sr) => sr.id === id);
     set((state) => ({
       stockRequests: state.stockRequests.map((sr) =>
         sr.id === id
           ? { ...sr, status: 'approved', approvedBy, approvedAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
           : sr
       ),
-    })),
+    }));
+    if (request) {
+      void api.saveStockRequest({
+        ...request,
+        status: 'approved',
+        approvedBy,
+        approvedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }).catch((err) => reportError(err, 'Save stock request'));
+    }
+  },
 
-  rejectStockRequest: (id, rejectedBy, reason) =>
+  rejectStockRequest: (id, rejectedBy, reason) => {
+    const request = get().stockRequests.find((sr) => sr.id === id);
     set((state) => ({
       stockRequests: state.stockRequests.map((sr) =>
         sr.id === id
           ? { ...sr, status: 'rejected', approvedBy: rejectedBy, rejectionReason: reason, updatedAt: new Date().toISOString() }
           : sr
       ),
-    })),
+    }));
+    if (request) {
+      void api.saveStockRequest({
+        ...request,
+        status: 'rejected',
+        approvedBy: rejectedBy,
+        rejectionReason: reason,
+        updatedAt: new Date().toISOString(),
+      }).catch((err) => reportError(err, 'Save stock request'));
+    }
+  },
 
-  completeStockRequest: (id, addition) =>
+  completeStockRequest: (id, addition) => {
+    const request = get().stockRequests.find((sr) => sr.id === id);
     set((state) => ({
       stockRequests: state.stockRequests.map((sr) =>
         sr.id === id
@@ -736,7 +878,13 @@ export const useStore = create<POSState>()((set, get) => ({
           : sr
       ),
       stockAdditions: [...state.stockAdditions, addition],
-    })),
+    }));
+    if (request) {
+      void api.saveStockRequest({ ...request, status: 'completed', updatedAt: new Date().toISOString() })
+        .catch((err) => reportError(err, 'Save stock request'));
+    }
+    void api.saveStockAddition(addition).catch((err) => reportError(err, 'Save stock addition'));
+  },
 
   // ===== Cash Credits (cash taken out of the till) =====
   addCashCredit: (credit) =>

@@ -37,6 +37,7 @@ export const Products: React.FC = () => {
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
+  const [formError, setFormError] = useState('');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
 
   const isAdmin = currentUser?.role === 'admin';
@@ -84,6 +85,7 @@ export const Products: React.FC = () => {
   };
 
   const openModal = (product?: Product) => {
+    setFormError('');
     if (product) {
       setEditingProduct(product);
       setFormData({
@@ -103,8 +105,8 @@ export const Products: React.FC = () => {
       setEditingProduct(null);
       setFormData({
         name: '',
-        sku: `SKU-${String(products.length + 1).padStart(3, '0')}`,
-        barcode: `6001234567${String(products.length + 1).padStart(3, '0')}`,
+        sku: resolveFreeSku(),
+        barcode: resolveFreeBarcode(),
         categoryId: categories[0]?.id || '',
         supplierId: suppliers[0]?.id || '',
         description: '',
@@ -116,6 +118,29 @@ export const Products: React.FC = () => {
       });
     }
     setShowModal(true);
+  };
+
+  const resolveFreeSku = () => {
+    let n = 1;
+    while (
+      products.some(
+        (p) => p.sku.toLowerCase() === `SKU-${String(n).padStart(3, '0')}`.toLowerCase()
+      )
+    ) {
+      n += 1;
+    }
+    return `SKU-${String(n).padStart(3, '0')}`;
+  };
+
+  const resolveFreeBarcode = () => {
+    const prefix = '6001234567';
+    let n = 1;
+    while (
+      products.some((p) => p.barcode === `${prefix}${String(n).padStart(3, '0')}`)
+    ) {
+      n += 1;
+    }
+    return `${prefix}${String(n).padStart(3, '0')}`;
   };
 
   const handleImageUpload = async (file: File) => {
@@ -132,11 +157,40 @@ export const Products: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError('');
+
+    const sku = formData.sku.trim();
+    const barcode = formData.barcode.trim();
+    if (!formData.name.trim()) {
+      setFormError('Product name is required.');
+      return;
+    }
+    if (!sku) {
+      setFormError('SKU is required.');
+      return;
+    }
+    const editingId = editingProduct?.id;
+    const skuCollision = products.some(
+      (p) => p.id !== editingId && p.sku.toLowerCase() === sku.toLowerCase()
+    );
+    if (skuCollision) {
+      setFormError(`SKU "${sku}" is already used by another product. Please use a different SKU.`);
+      return;
+    }
+    const barcodeCollision = products.some(
+      (p) => p.id !== editingId && p.barcode === barcode && barcode !== ''
+    );
+    if (barcodeCollision) {
+      setFormError(`Barcode "${barcode}" is already used by another product. Please use a different barcode.`);
+      return;
+    }
+
+    const cleanData = { ...formData, sku, barcode };
     if (editingProduct) {
-      updateProduct(editingProduct.id, formData);
+      updateProduct(editingProduct.id, cleanData);
     } else {
       const newProduct: Product = {
-        ...formData,
+        ...cleanData,
         id: `prod-${Date.now()}`,
         isActive: true,
         createdAt: new Date().toISOString(),
@@ -632,6 +686,11 @@ export const Products: React.FC = () => {
                   />
                 </div>
               </div>
+              {formError && (
+                <div className="px-4 py-2.5 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-600 dark:text-red-400">
+                  {formError}
+                </div>
+              )}
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button
                   type="button"

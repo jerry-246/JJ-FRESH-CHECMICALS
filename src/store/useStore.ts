@@ -300,29 +300,42 @@ export const useStore = create<POSState>()((set, get) => ({
     set((state) => ({
       users: [...state.users, user],
     }));
-    void api.saveUser(user).catch((err) => reportError(err, 'Save user'));
+    void api.saveUser(user).catch((err) => {
+      reportError(err, 'Save user');
+      if (get().users.some((u) => u.id === user.id)) {
+        set((state) => ({ users: state.users.filter((u) => u.id !== user.id) }));
+      }
+    });
   },
 
   updateUser: (id, updates) => {
     const user = get().users.find((u) => u.id === id);
+    if (!user) return;
+    const updated = { ...user, ...updates };
     set((state) => ({
-      users: state.users.map((u) => (u.id === id ? { ...u, ...updates } : u)),
+      users: state.users.map((u) => (u.id === id ? updated : u)),
     }));
-    if (user) {
-      void api.saveUser({ ...user, ...updates }).catch((err) => reportError(err, 'Save user'));
-    }
+    void api.saveUser(updated).catch((err) => {
+      reportError(err, 'Save user');
+      set((state) => ({
+        users: state.users.map((u) => (u.id === id && u === updated ? user : u)),
+      }));
+    });
   },
 
   deactivateUser: (id) => {
     const user = get().users.find((u) => u.id === id);
+    if (!user) return;
+    const updated = { ...user, isActive: false };
     set((state) => ({
-      users: state.users.map((u) =>
-        u.id === id ? { ...u, isActive: false } : u
-      ),
+      users: state.users.map((u) => (u.id === id ? updated : u)),
     }));
-    if (user) {
-      void api.saveUser({ ...user, isActive: false }).catch((err) => reportError(err, 'Save user'));
-    }
+    void api.saveUser(updated).catch((err) => {
+      reportError(err, 'Save user');
+      set((state) => ({
+        users: state.users.map((u) => (u.id === id && u === updated ? user : u)),
+      }));
+    });
   },
 
   // Category Management
@@ -330,19 +343,27 @@ export const useStore = create<POSState>()((set, get) => ({
     set((state) => ({
       categories: [...state.categories, category],
     }));
-    void api.saveCategory(category).catch((err) => reportError(err, 'Save category'));
+    void api.saveCategory(category).catch((err) => {
+      reportError(err, 'Save category');
+      if (get().categories.some((c) => c.id === category.id)) {
+        set((state) => ({ categories: state.categories.filter((c) => c.id !== category.id) }));
+      }
+    });
   },
 
   updateCategory: (id, updates) => {
     const category = get().categories.find((c) => c.id === id);
+    if (!category) return;
+    const updated = { ...category, ...updates };
     set((state) => ({
-      categories: state.categories.map((c) =>
-        c.id === id ? { ...c, ...updates } : c
-      ),
+      categories: state.categories.map((c) => (c.id === id ? updated : c)),
     }));
-    if (category) {
-      void api.saveCategory({ ...category, ...updates }).catch((err) => reportError(err, 'Save category'));
-    }
+    void api.saveCategory(updated).catch((err) => {
+      reportError(err, 'Save category');
+      set((state) => ({
+        categories: state.categories.map((c) => (c.id === id && c === updated ? category : c)),
+      }));
+    });
   },
 
   // Supplier Management
@@ -350,19 +371,27 @@ export const useStore = create<POSState>()((set, get) => ({
     set((state) => ({
       suppliers: [...state.suppliers, supplier],
     }));
-    void api.saveSupplier(supplier).catch((err) => reportError(err, 'Save supplier'));
+    void api.saveSupplier(supplier).catch((err) => {
+      reportError(err, 'Save supplier');
+      if (get().suppliers.some((s) => s.id === supplier.id)) {
+        set((state) => ({ suppliers: state.suppliers.filter((s) => s.id !== supplier.id) }));
+      }
+    });
   },
 
   updateSupplier: (id, updates) => {
     const supplier = get().suppliers.find((s) => s.id === id);
+    if (!supplier) return;
+    const updated = { ...supplier, ...updates };
     set((state) => ({
-      suppliers: state.suppliers.map((s) =>
-        s.id === id ? { ...s, ...updates } : s
-      ),
+      suppliers: state.suppliers.map((s) => (s.id === id ? updated : s)),
     }));
-    if (supplier) {
-      void api.saveSupplier({ ...supplier, ...updates }).catch((err) => reportError(err, 'Save supplier'));
-    }
+    void api.saveSupplier(updated).catch((err) => {
+      reportError(err, 'Save supplier');
+      set((state) => ({
+        suppliers: state.suppliers.map((s) => (s.id === id && s === updated ? supplier : s)),
+      }));
+    });
   },
 
   // Customer Management
@@ -370,19 +399,27 @@ export const useStore = create<POSState>()((set, get) => ({
     set((state) => ({
       customers: [...state.customers, customer],
     }));
-    void api.saveCustomer(customer).catch((err) => reportError(err, 'Save customer'));
+    void api.saveCustomer(customer).catch((err) => {
+      reportError(err, 'Save customer');
+      if (get().customers.some((c) => c.id === customer.id)) {
+        set((state) => ({ customers: state.customers.filter((c) => c.id !== customer.id) }));
+      }
+    });
   },
 
   updateCustomer: (id, updates) => {
     const customer = get().customers.find((c) => c.id === id);
+    if (!customer) return;
+    const updated = { ...customer, ...updates };
     set((state) => ({
-      customers: state.customers.map((c) =>
-        c.id === id ? { ...c, ...updates } : c
-      ),
+      customers: state.customers.map((c) => (c.id === id ? updated : c)),
     }));
-    if (customer) {
-      void api.saveCustomer({ ...customer, ...updates }).catch((err) => reportError(err, 'Save customer'));
-    }
+    void api.saveCustomer(updated).catch((err) => {
+      reportError(err, 'Save customer');
+      set((state) => ({
+        customers: state.customers.map((c) => (c.id === id && c === updated ? customer : c)),
+      }));
+    });
   },
 
   // Product Management
@@ -390,31 +427,42 @@ export const useStore = create<POSState>()((set, get) => ({
     set((state) => ({
       products: [...state.products, product],
     }));
-    void api.saveProduct(product).catch((err) => reportError(err, 'Save product'));
+    void api.saveProduct(product).catch((err) => {
+      reportError(err, 'Save product');
+      if (get().products.some((p) => p.id === product.id)) {
+        set((state) => ({ products: state.products.filter((p) => p.id !== product.id) }));
+      }
+    });
   },
 
   updateProduct: (id, updates) => {
     const product = get().products.find((p) => p.id === id);
+    if (!product) return;
+    const updated = { ...product, ...updates };
     set((state) => ({
-      products: state.products.map((p) =>
-        p.id === id ? { ...p, ...updates } : p
-      ),
+      products: state.products.map((p) => (p.id === id ? updated : p)),
     }));
-    if (product) {
-      void api.saveProduct({ ...product, ...updates }).catch((err) => reportError(err, 'Save product'));
-    }
+    void api.saveProduct(updated).catch((err) => {
+      reportError(err, 'Save product');
+      set((state) => ({
+        products: state.products.map((p) => (p.id === id && p === updated ? product : p)),
+      }));
+    });
   },
 
   deactivateProduct: (id) => {
     const product = get().products.find((p) => p.id === id);
+    if (!product) return;
+    const updated = { ...product, isActive: false };
     set((state) => ({
-      products: state.products.map((p) =>
-        p.id === id ? { ...p, isActive: false } : p
-      ),
+      products: state.products.map((p) => (p.id === id ? updated : p)),
     }));
-    if (product) {
-      void api.saveProduct({ ...product, isActive: false }).catch((err) => reportError(err, 'Save product'));
-    }
+    void api.saveProduct(updated).catch((err) => {
+      reportError(err, 'Save product');
+      set((state) => ({
+        products: state.products.map((p) => (p.id === id && p === updated ? product : p)),
+      }));
+    });
   },
 
   // Stock Management
@@ -706,19 +754,27 @@ export const useStore = create<POSState>()((set, get) => ({
     set((state) => ({
       expenses: [...state.expenses, expense],
     }));
-    void api.saveExpense(expense).catch((err) => reportError(err, 'Save expense'));
+    void api.saveExpense(expense).catch((err) => {
+      reportError(err, 'Save expense');
+      if (get().expenses.some((e) => e.id === expense.id)) {
+        set((state) => ({ expenses: state.expenses.filter((e) => e.id !== expense.id) }));
+      }
+    });
   },
 
   updateExpense: (id, updates) => {
     const expense = get().expenses.find((e) => e.id === id);
+    if (!expense) return;
+    const updated = { ...expense, ...updates };
     set((state) => ({
-      expenses: state.expenses.map((e) =>
-        e.id === id ? { ...e, ...updates } : e
-      ),
+      expenses: state.expenses.map((e) => (e.id === id ? updated : e)),
     }));
-    if (expense) {
-      void api.saveExpense({ ...expense, ...updates }).catch((err) => reportError(err, 'Save expense'));
-    }
+    void api.saveExpense(updated).catch((err) => {
+      reportError(err, 'Save expense');
+      set((state) => ({
+        expenses: state.expenses.map((e) => (e.id === id && e === updated ? expense : e)),
+      }));
+    });
   },
 
   deleteExpense: (id) => {
@@ -894,20 +950,27 @@ export const useStore = create<POSState>()((set, get) => ({
     set((state) => ({
       cashCredits: [credit, ...state.cashCredits],
     }));
-    void api.saveCashCredit(credit).catch((err) => reportError(err, 'Save cash credit'));
+    void api.saveCashCredit(credit).catch((err) => {
+      reportError(err, 'Save cash credit');
+      if (get().cashCredits.some((cc) => cc.id === credit.id)) {
+        set((state) => ({ cashCredits: state.cashCredits.filter((cc) => cc.id !== credit.id) }));
+      }
+    });
   },
 
   updateCashCredit: (id, updates) => {
     const credit = get().cashCredits.find((cc) => cc.id === id);
+    if (!credit) return;
+    const updated = { ...credit, ...updates, updatedAt: new Date().toISOString() };
     set((state) => ({
-      cashCredits: state.cashCredits.map((cc) =>
-        cc.id === id ? { ...cc, ...updates, updatedAt: new Date().toISOString() } : cc
-      ),
+      cashCredits: state.cashCredits.map((cc) => (cc.id === id ? updated : cc)),
     }));
-    if (credit) {
-      void api.saveCashCredit({ ...credit, ...updates, updatedAt: new Date().toISOString() })
-        .catch((err) => reportError(err, 'Save cash credit'));
-    }
+    void api.saveCashCredit(updated).catch((err) => {
+      reportError(err, 'Save cash credit');
+      set((state) => ({
+        cashCredits: state.cashCredits.map((cc) => (cc.id === id && cc === updated ? credit : cc)),
+      }));
+    });
   },
 
   deleteCashCredit: (id) => {
@@ -960,19 +1023,27 @@ export const useStore = create<POSState>()((set, get) => ({
     set((state) => ({
       quickSaleButtons: [...state.quickSaleButtons, button],
     }));
-    void api.saveQuickSaleButton(button).catch((err) => reportError(err, 'Save quick sale button'));
+    void api.saveQuickSaleButton(button).catch((err) => {
+      reportError(err, 'Save quick sale button');
+      if (get().quickSaleButtons.some((qb) => qb.id === button.id)) {
+        set((state) => ({ quickSaleButtons: state.quickSaleButtons.filter((qb) => qb.id !== button.id) }));
+      }
+    });
   },
 
   updateQuickSaleButton: (id, updates) => {
     const button = get().quickSaleButtons.find((qb) => qb.id === id);
+    if (!button) return;
+    const updated = { ...button, ...updates };
     set((state) => ({
-      quickSaleButtons: state.quickSaleButtons.map((qb) =>
-        qb.id === id ? { ...qb, ...updates } : qb
-      ),
+      quickSaleButtons: state.quickSaleButtons.map((qb) => (qb.id === id ? updated : qb)),
     }));
-    if (button) {
-      void api.saveQuickSaleButton({ ...button, ...updates }).catch((err) => reportError(err, 'Save quick sale button'));
-    }
+    void api.saveQuickSaleButton(updated).catch((err) => {
+      reportError(err, 'Save quick sale button');
+      set((state) => ({
+        quickSaleButtons: state.quickSaleButtons.map((qb) => (qb.id === id && qb === updated ? button : qb)),
+      }));
+    });
   },
 
   deleteQuickSaleButton: (id) => {

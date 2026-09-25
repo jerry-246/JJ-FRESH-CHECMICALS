@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useStore } from './store/useStore';
+import { supabase, isSupabaseConfigured } from './services/supabase';
 import { Login } from './components/Login/Login';
 import { Layout } from './components/Layout/Layout';
 import { Dashboard } from './components/Dashboard/Dashboard';
@@ -25,6 +26,15 @@ import { QuickSalesManager } from './components/QuickSales/QuickSalesManager';
 import { CashCredits } from './components/CashCredits/CashCredits';
 
 function App() {
+  const { isAuthenticated } = useStore();
+  const [activePage, setActivePage] = useState(() => {
+    const page = new URLSearchParams(window.location.search).get('page');
+    return page || 'dashboard';
+  });
+
+  if (!isSupabaseConfigured) {
+    return <div style={{ padding: 40, textAlign: 'center', fontSize: 18 }}>Supabase is not configured. Check environment variables.</div>;
+  }
 
   if (!isAuthenticated) {
     return <Login />;

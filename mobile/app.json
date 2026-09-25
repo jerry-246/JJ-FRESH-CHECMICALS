@@ -16,7 +16,11 @@
     },
     "android": {
       "package": "com.jjfresh.pos",
-      "permissions": ["READ_MEDIA_IMAGES", "READ_EXTERNAL_STORAGE", "CAMERA"],
+      "permissions": [
+        "READ_MEDIA_IMAGES",
+        "READ_EXTERNAL_STORAGE",
+        "CAMERA"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#059669",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -28,6 +32,9 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": ["expo-image-picker"]
+    "plugins": [
+      "expo-image-picker",
+      "expo-sharing"
+    ]
   }
 }

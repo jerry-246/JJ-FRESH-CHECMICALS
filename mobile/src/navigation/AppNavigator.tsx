@@ -5,6 +5,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
 import { useApp } from '../context/AppContext';
+import { Empty, Screen } from '../ui';
 
 import LoginScreen from '../screens/LoginScreen';
 import HomeScreen from '../screens/HomeScreen';
@@ -61,6 +62,16 @@ export type TabsParamList = {
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<TabsParamList>();
 
+function Guard({ module, children }: { module: string; children: React.ReactNode }) {
+  const { hasPerm } = useApp();
+  if (hasPerm(module)) return <>{children}</>;
+  return (
+    <Screen>
+      <Empty text="You do not have permission to access this screen" icon="lock-closed-outline" />
+    </Screen>
+  );
+}
+
 function Tabs() {
   return (
     <Tab.Navigator
@@ -74,7 +85,7 @@ function Tabs() {
           };
           return <Ionicons name={icons[route.name]} size={size} color={color} />;
         },
-        tabBarStyle: { backgroundColor: '#fff', borderTopColor: colors.border },
+        tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
       })}
     >
       <Tab.Screen name="Home" component={HomeScreen} />
@@ -103,18 +114,18 @@ export default function AppNavigator() {
             <Stack.Screen name="Categories" component={CategoriesScreen} options={{ title: 'Categories' }} />
             <Stack.Screen name="Suppliers" component={SuppliersScreen} options={{ title: 'Suppliers' }} />
             <Stack.Screen name="Customers" component={CustomersScreen} options={{ title: 'Customers' }} />
-            <Stack.Screen name="Stocks" component={StockScreen} options={{ title: 'Stock' }} />
-            <Stack.Screen name="StockRequests" component={StockRequestsScreen} options={{ title: 'Stock Requests' }} />
-            <Stack.Screen name="StockApproval" component={StockApprovalScreen} options={{ title: 'Request Approval' }} />
-            <Stack.Screen name="Transfers" component={TransfersScreen} options={{ title: 'Transfers' }} />
+            <Stack.Screen name="Stocks" options={{ title: 'Stock' }}>{() => <Guard module="stock"><StockScreen /></Guard>}</Stack.Screen>
+            <Stack.Screen name="StockRequests" options={{ title: 'Stock Requests' }}>{() => <Guard module="stock-requests"><StockRequestsScreen /></Guard>}</Stack.Screen>
+            <Stack.Screen name="StockApproval" options={{ title: 'Request Approval' }}>{() => <Guard module="stock-approval"><StockApprovalScreen /></Guard>}</Stack.Screen>
+            <Stack.Screen name="Transfers" options={{ title: 'Transfers' }}>{() => <Guard module="transfers"><TransfersScreen /></Guard>}</Stack.Screen>
             <Stack.Screen name="Expenses" component={ExpensesScreen} options={{ title: 'Expenses' }} />
-            <Stack.Screen name="Credits" component={CreditsScreen} options={{ title: 'Credits' }} />
-            <Stack.Screen name="Capital" component={CapitalScreen} options={{ title: 'Capital' }} />
+            <Stack.Screen name="Credits" options={{ title: 'Credits' }}>{() => <Guard module="credits"><CreditsScreen /></Guard>}</Stack.Screen>
+            <Stack.Screen name="Capital" options={{ title: 'Capital' }}>{() => <Guard module="capital"><CapitalScreen /></Guard>}</Stack.Screen>
             <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notifications' }} />
-            <Stack.Screen name="Reports" component={ReportsScreen} options={{ title: 'Reports' }} />
-            <Stack.Screen name="Users" component={UsersScreen} options={{ title: 'Users' }} />
-            <Stack.Screen name="Audit" component={AuditScreen} options={{ title: 'Audit Log' }} />
-            <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
+            <Stack.Screen name="Reports" options={{ title: 'Reports' }}>{() => <Guard module="reports"><ReportsScreen /></Guard>}</Stack.Screen>
+            <Stack.Screen name="Users" options={{ title: 'Users' }}>{() => <Guard module="users"><UsersScreen /></Guard>}</Stack.Screen>
+            <Stack.Screen name="Audit" options={{ title: 'Audit Log' }}>{() => <Guard module="audit"><AuditScreen /></Guard>}</Stack.Screen>
+            <Stack.Screen name="Settings" options={{ title: 'Settings' }}>{() => <Guard module="settings"><SettingsScreen /></Guard>}</Stack.Screen>
             <Stack.Screen name="Receipt" component={ReceiptScreen} options={{ title: 'Receipt' }} />
           </>
         ) : (

@@ -13,24 +13,28 @@ export default function ReportsScreen() {
 
   const all = data.sales;
   const branch = myBranch?.id;
+  const CREDIT_OPEN = { status: ['pending', 'partial', 'outstanding'] };
   const sales = all.filter((x) => branch ? x.branchId === branch : true);
   const expenses = data.expenses.filter((x) => branch ? x.branchId === branch : true);
-  const credits = data.creditSales.filter((x) => branch ? x.branchId === branch : true && x.status === 'outstanding');
+  const credits = data.creditSales.filter((x) => (branch ? x.branchId === branch : true) && CREDIT_OPEN.status.includes(x.status));
 
   const now = new Date();
-  const monthKey = (d: string) => new Date(d).toISOString().slice(0, 7);
-  const monthSales = sales.filter((x) => monthKey(x.createdAt) === now.toISOString().slice(0, 7));
-  const monthExpenses = expenses.filter((x) => monthKey(x.date) === now.toISOString().slice(0, 7));
+  const monthKey = (d: string) => { const dt = new Date(d); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`; };
+  const monthKeyNow = monthKey(now.toISOString());
+  const monthSales = sales.filter((x) => monthKey(x.createdAt) === monthKeyNow);
+  const monthExpenses = expenses.filter((x) => monthKey(x.date) === monthKeyNow);
   const todaySales = sales.filter((x) => new Date(x.createdAt).toDateString() === now.toDateString());
 
   const revenue = sales.reduce((a, x) => a + (x.paymentMethod === 'credit' ? x.amountPaid : x.totalAmount), 0);
   const monthRevenue = monthSales.reduce((a, x) => a + (x.paymentMethod === 'credit' ? x.amountPaid : x.totalAmount), 0);
   const todayRevenue = todaySales.reduce((a, x) => a + (x.paymentMethod === 'credit' ? x.amountPaid : x.totalAmount), 0);
   const cost = sales.reduce((a, x) => a + x.items.reduce((b, i) => b + (data.products.find((p) => p.id === i.productId)?.buyingPrice || 0) * i.quantity, 0), 0);
-  const profit = revenue - cost - monthExpenses.reduce((a, e) => a + e.amount, 0);
+  const monthCost = monthSales.reduce((a, x) => a + x.items.reduce((b, i) => b + (data.products.find((p) => p.id === i.productId)?.buyingPrice || 0) * i.quantity, 0), 0);
+  const profit = revenue - cost - expenses.reduce((a, e) => a + e.amount, 0);
+  const monthProfit = monthRevenue - monthCost - monthExpenses.reduce((a, e) => a + e.amount, 0);
   const expenseTotal = expenses.reduce((a, e) => a + e.amount, 0);
-  const creditOut = credits.filter((c) => c.status === 'outstanding').reduce((a, c) => a + c.balance, 0);
-  const collected = data.creditSales.reduce((a, c) => a + c.amountPaid, 0);
+  const creditOut = credits.reduce((a, c) => a + c.balance, 0);
+  const collected = data.creditSales.filter((x) => branch ? x.branchId === branch : true).reduce((a, c) => a + (c.status === 'paid' ? c.balance + c.amountPaid : c.amountPaid), 0);
   const cap = (data.capitals.find((c) => c.branchId === myBranch?.id)?.totalCapital || 0);
 
   const share = async () => {
@@ -42,6 +46,7 @@ export default function ReportsScreen() {
       `This month's revenue: ${formatCurrency(monthRevenue, s)}`,
       `Total revenue: ${formatCurrency(revenue, s)}`,
       `Total expenses: ${formatCurrency(expenseTotal, s)}`,
+      `This month's profit: ${formatCurrency(monthProfit, s)}`,
       `Estimated profit: ${formatCurrency(profit, s)}`,
       `Outstanding credit: ${formatCurrency(creditOut, s)}`,
       `Capital: ${formatCurrency(cap, s)}`,
@@ -130,7 +135,7 @@ export default function ReportsScreen() {
             <Card key={x.id} style={{ padding: 10 }}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <Text style={{ fontWeight: '700', color: colors.text }}>{x.status}</Text>
-                <Text style={{ fontWeight: '700', color: x.status === 'outstanding' ? colors.danger : colors.primary }}>{formatCurrency(x.balance, s)}</Text>
+                <Text style={{ fontWeight: '700', color: CREDIT_OPEN.status.includes(x.status) ? colors.danger : colors.primary }}>{formatCurrency(x.balance, s)}</Text>
               </Row>
               <Text style={{ color: colors.sub, fontSize: 12 }}>Paid {formatCurrency(x.amountPaid, s)} of {formatCurrency(x.totalAmount, s)}</Text>
             </Card>

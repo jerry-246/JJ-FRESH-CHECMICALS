@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { X, Eye, EyeOff, Lock, Check, AlertCircle } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { verifyPassword } from '../../services/api';
 
 interface ChangePasswordProps {
   isOpen: boolean;
@@ -32,7 +31,7 @@ export const ChangePassword: React.FC<ChangePasswordProps> = ({ isOpen, onClose 
     onClose();
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
@@ -41,15 +40,8 @@ export const ChangePassword: React.FC<ChangePasswordProps> = ({ isOpen, onClose 
       return;
     }
 
-    // Verify current password against the server; fall back to the local
-    // demo user only when Supabase is unreachable.
-    let currentPasswordOk = false;
-    try {
-      currentPasswordOk = await verifyPassword(currentUser.username, currentPassword);
-    } catch {
-      currentPasswordOk = currentPassword === currentUser.password;
-    }
-    if (!currentPasswordOk) {
+    // Verify current password
+    if (currentPassword !== currentUser.password) {
       setError('Current password is incorrect');
       return;
     }

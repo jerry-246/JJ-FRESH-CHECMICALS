@@ -3,6 +3,8 @@
 
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase';
 import { sha256Hex } from './crypto';
+import * as ImageManipulator from 'expo-image-manipulator';
+import * as FileSystem from 'expo-file-system/legacy';
 
 export { SUPABASE_URL, SUPABASE_ANON_KEY };
 
@@ -96,7 +98,11 @@ const notificationFromDb = (x: any): Notification => ({ id: s(x.id), type: x.typ
 const auditToDb = (x: AuditLog) => ({ id: x.id, action: x.action, module: x.module, description: x.description, user_id: x.userId, branch_id: x.branchId || null, ip_address: x.ipAddress || null, metadata: x.metadata || null, created_at: x.createdAt });
 const auditFromDb = (x: any): AuditLog => ({ id: s(x.id), action: x.action, module: x.module, description: x.description, userId: s(x.user_id || ''), branchId: x.branch_id || undefined, ipAddress: x.ip_address || undefined, metadata: x.metadata || undefined, createdAt: x.created_at });
 
-const settingsToDb = (x: Settings) => ({ id: 'settings-1', business_name: x.businessName, business_address: x.businessAddress, business_phone: x.businessPhone, business_email: x.businessEmail, logo_url: x.logoUrl, tax_rate: x.taxRate, currency: x.currency, low_stock_threshold: x.lowStockThreshold, receipt_footer: x.receiptFooter });
+const settingsToDb = (x: Settings) => {
+  const row: Record<string, unknown> = { id: 'settings-1', business_name: x.businessName, business_address: x.businessAddress, business_phone: x.businessPhone, business_email: x.businessEmail, tax_rate: x.taxRate, currency: x.currency, low_stock_threshold: x.lowStockThreshold, receipt_footer: x.receiptFooter };
+  if (x.logoUrl) row.logo_url = x.logoUrl;
+  return row;
+};
 const settingsFromDb = (x: any): Settings => ({ businessName: x.business_name, businessAddress: x.business_address || '', businessPhone: x.business_phone || '', businessEmail: x.business_email || '', logoUrl: x.logo_url || '', taxRate: n(x.tax_rate), currency: x.currency || 'UGX', lowStockThreshold: n(x.low_stock_threshold), receiptFooter: x.receipt_footer || '' });
 
 const expenseToDb = (x: Expense) => ({ id: x.id, branch_id: x.branchId, category: x.category, description: x.description, amount: x.amount, date: x.date, recorded_by: x.recordedBy || null, created_at: x.createdAt });
@@ -104,6 +110,8 @@ const expenseFromDb = (x: any): Expense => ({ id: s(x.id), branchId: s(x.branch_
 
 const creditToDb = (x: CreditSale) => ({ id: x.id, sale_id: x.saleId, customer_id: x.customerId, branch_id: x.branchId, total_amount: x.totalAmount, amount_paid: x.amountPaid, balance: x.balance, due_date: x.dueDate || null, status: x.status, created_at: x.createdAt, updated_at: x.updatedAt });
 const creditFromDb = (x: any): CreditSale => ({ id: s(x.id), saleId: s(x.sale_id), customerId: s(x.customer_id), branchId: s(x.branch_id), totalAmount: n(x.total_amount), amountPaid: n(x.amount_paid), balance: n(x.balance), dueDate: x.due_date || undefined, status: x.status, createdAt: x.created_at, updatedAt: x.updated_at });
+
+const additionToDb = (x: StockAddition) => ({ id: x.id, request_id: x.requestId, branch_id: x.branchId, added_by: x.addedBy, items: x.items, total_cost: x.totalCost, added_at: x.addedAt });
 
 const balanceToDb = (x: AccountBalance) => ({ id: x.id, branch_id: x.branchId, opening_balance: x.openingBalance, total_sales: x.totalSales, total_expenses: x.totalExpenses, total_received: x.totalReceived, current_balance: x.currentBalance, last_updated: x.lastUpdated });
 const balanceFromDb = (x: any): AccountBalance => ({ id: s(x.id), branchId: s(x.branch_id), openingBalance: n(x.opening_balance), totalSales: n(x.total_sales), totalExpenses: n(x.total_expenses), totalReceived: n(x.total_received), currentBalance: n(x.current_balance), lastUpdated: x.last_updated });
@@ -201,8 +209,17 @@ export const api = {
   },
 
   async saveUser(u: User, password?: string) {
-    const dataRow = password !== undefined ? { ...userToDb(u), password_hash: sha256Hex(password) } : userToDb(u);
-    await upsert('users', dataRow);
+    let hash: string | undefined = password !== undefined ? sha256Hex(password) : undefined;
+    if (hash === undefined) {
+      const { data: existing } = await supabase.from('users').select('password_hash').eq('id', u.id).maybeSingle();
+      if (!existing?.password_hash) {
+        const { data: byName } = await supabase.from('users').select('password_hash').eq('username', u.username).maybeSingle();
+        hash = byName?.password_hash || undefined;
+      } else {
+        hash = existing.password_hash;
+      }
+    }
+    await upsert('users', userToDb(u, hash));
   },
   saveBranch: (b: Branch) => upsert('branches', branchToDb(b)),
   saveCategory: (c: Category) => upsert('categories', categoryToDb(c)),
@@ -219,6 +236,8 @@ export const api = {
   deleteNotification: (id: string) => del('notifications', 'id', id),
   saveCredit: (x: CreditSale) => upsert('credit_sales', creditToDb(x)),
   saveCapital: (x: Capital) => upsert('capitals', capitalToDb(x)),
+  saveAddition: (x: StockAddition) => upsert('stock_additions', additionToDb(x)),
+  saveAccountBalance: (x: AccountBalance) => upsert('account_balances', balanceToDb(x)),
 
   async saveSale(x: Sale) {
     await Promise.all([
@@ -244,13 +263,38 @@ export const api = {
     ]);
   },
 
-  async uploadImage(uri: string, name: string, key: string): Promise<string> {
-    const ext = (name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const path = `products/${key}-${Date.now()}.${ext}`;
-    const form = new FormData();
-    form.append('file', { uri, name, type: 'image/jpeg' } as any);
-    const { error } = await supabase.storage.from('product-images').upload(path, form as any, { upsert: true });
-    if (error) throw error;
+  async uploadImage(uri: string, name: string, key: string, mimeType?: string): Promise<string> {
+    const ext = (name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const mime = mimeType || (ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : 'image/jpeg');
+    let fileUri = uri;
+    let fileMime = mime;
+    let fileName = name;
+    if (!/^image\/(jpe?g|png|webp)$/.test(mime)) {
+      try {
+        const out = await ImageManipulator.manipulateAsync(uri, [], { format: ImageManipulator.SaveFormat.JPEG, compress: 0.85 });
+        fileUri = out.uri;
+        fileMime = 'image/jpeg';
+        fileName = name.replace(/\.[a-z0-9]+$/i, '.jpg') || 'image.jpg';
+      } catch {
+        throw new Error('That image format is not supported. Please choose a JPG, PNG or WebP image.');
+      }
+    }
+    const safeExt = (fileName.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '') || (fileMime === 'image/png' ? 'png' : fileMime === 'image/webp' ? 'webp' : 'jpg');
+    const path = `products/${key}-${Date.now()}.${safeExt}`;
+    const up = await FileSystem.uploadAsync(`${SUPABASE_URL}/storage/v1/object/product-images/${path}`, fileUri, {
+      httpMethod: 'POST',
+      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      mimeType: fileMime,
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'x-upsert': 'true' },
+    });
+    if (up.status < 200 || up.status >= 300) {
+      let msg = `Image upload failed (HTTP ${up.status}). Please try again.`;
+      try {
+        const j = JSON.parse(up.body);
+        if (j?.message) msg = `Image upload failed: ${j.message}`;
+      } catch {}
+      throw new Error(msg);
+    }
     const { data } = supabase.storage.from('product-images').getPublicUrl(path);
     return data.publicUrl;
   },

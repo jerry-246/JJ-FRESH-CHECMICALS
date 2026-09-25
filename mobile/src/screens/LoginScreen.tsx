@@ -1,14 +1,19 @@
 import React, { useState } from 'react';
-import { View, Text, Image, Pressable, ScrollView, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import { View, Text, Image, Pressable, ScrollView, KeyboardAvoidingView, Platform, StyleSheet, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors } from '../theme';
-import { Input, Button } from '../ui';
+import { colors, usePalette } from '../theme';
+import { Ionicons } from '@expo/vector-icons';
+import { Input, Button, useThemeStyles } from '../ui';
 import { useApp } from '../context/AppContext';
 
 export default function LoginScreen() {
+  usePalette();
+  const styles = makeStyles();
+  const input = useThemeStyles();
   const { login, data } = useApp();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -44,7 +49,23 @@ export default function LoginScreen() {
           </View>
 
           <Input label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" placeholder="e.g. jerry" />
-          <Input label="Password" value={password} onChangeText={setPassword} secureTextEntry placeholder="••••••••" />
+          <View style={{ marginBottom: 12 }}>
+            <Text style={input.label}>Password</Text>
+            <View style={[input.input, { flexDirection: 'row', alignItems: 'center' }]}>
+              <TextInput
+                placeholderTextColor={colors.muted}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPw}
+                placeholder="••••••••"
+                autoCapitalize="none"
+                style={{ flex: 1, padding: 0, color: colors.text, fontSize: 15 }}
+              />
+              <Pressable onPress={() => setShowPw((v) => !v)} hitSlop={8}>
+                <Ionicons name={showPw ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.sub} />
+              </Pressable>
+            </View>
+          </View>
           {error ? <Text style={{ color: colors.danger, marginBottom: 8 }}>{error}</Text> : null}
           <Button label="Sign in" onPress={submit} loading={busy} icon="log-in-outline" />
           <Text style={{ textAlign: 'center', color: colors.muted, marginTop: 24, fontSize: 12 }}>
@@ -57,6 +78,6 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#fff' },
+const makeStyles = () => StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.bg },
 });

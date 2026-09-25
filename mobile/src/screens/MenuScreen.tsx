@@ -47,7 +47,7 @@ export default function MenuScreen() {
           const ok = hasPerm(it.module);
           return (
             <Pressable key={it.key} onPress={() => ok ? nav.navigate(it.key as any, {} as never) : nav.navigate('Notifications' as any)}
-              style={{ width: '48%', backgroundColor: ok ? colors.card : '#f8fafc', borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: colors.border, opacity: ok ? 1 : 0.5 }}>
+              style={{ width: '48%', backgroundColor: ok ? colors.card : colors.bg, borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: colors.border, opacity: ok ? 1 : 0.5 }}>
               <Row>
                 <Ionicons name={it.icon} size={22} color={ok ? colors.primary : colors.muted} />
                 {it.badge && Number(it.badge) > 0 ? (

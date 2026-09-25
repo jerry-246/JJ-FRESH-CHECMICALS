@@ -6,21 +6,22 @@ import { Screen, Card, Row, Input, Button, Sheet, SectionTitle, Empty, Badge } f
 import { formatCurrency, formatDate } from '../lib/format';
 
 export default function CreditsScreen() {
-  const { data, payCredit, myBranch, getCustomer, catchErr } = useApp();
+  const { data, payCredit, myBranch, getCustomer, catchErr, toast } = useApp();
   const s = data.settings;
   const [paying, setPaying] = useState<{ id: string; amount: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const CREDIT_OPEN = ['pending', 'partial', 'outstanding'];
   const list = data.creditSales
     .filter((c) => c.branchId === myBranch?.id)
-    .filter((c) => c.status === 'outstanding')
+    .filter((c) => CREDIT_OPEN.includes(c.status))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const totalOut = list.reduce((a, c) => a + c.balance, 0);
 
   const submit = async () => {
     if (!paying) return;
     const amt = Number(paying.amount);
-    if (!amt) { catchErr(new Error('Enter amount'), 'Amount required'); return; }
+    if (!amt) { toast('Enter an amount'); return; }
     setBusy(true);
     try {
       await payCredit(paying.id, amt);

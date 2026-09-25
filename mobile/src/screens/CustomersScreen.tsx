@@ -7,7 +7,7 @@ import { formatCurrency } from '../lib/format';
 import { uid } from '../lib/api';
 
 export default function CustomersScreen() {
-  const { data, saveCustomer, catchErr } = useApp();
+  const { data, saveCustomer, catchErr, toast } = useApp();
   const s = data.settings;
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -15,14 +15,15 @@ export default function CustomersScreen() {
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
-    if (!form.name.trim()) { catchErr(new Error('Name required'), 'Name required'); return; }
+    if (!form.name.trim()) { toast('Customer name is required'); return; }
     setBusy(true);
     try {
       await saveCustomer({
         id: editing || uid('cus'), name: form.name.trim(), phone: form.phone || '', email: form.email || '',
-        address: form.address || '', isActive: true,
+        address: form.address || '', isActive: editing ? (data.customers.find((c) => c.id === editing)?.isActive ?? true) : true,
         creditBalance: editing ? data.customers.find((c) => c.id === editing)?.creditBalance || 0 : 0,
-        totalPurchases: 0, createdAt: editing ? data.customers.find((c) => c.id === editing)?.createdAt || new Date().toISOString() : new Date().toISOString(),
+        totalPurchases: editing ? data.customers.find((c) => c.id === editing)?.totalPurchases || 0 : 0,
+        createdAt: editing ? data.customers.find((c) => c.id === editing)?.createdAt || new Date().toISOString() : new Date().toISOString(),
       });
       setOpen(false);
       setForm({ name: '', phone: '', email: '', address: '' });

@@ -7,7 +7,7 @@ import { Screen, Card, Row, Input, Button, Sheet, SectionTitle, Badge, Empty, Pi
 import { formatCurrency, formatDateTime } from '../lib/format';
 
 export default function StockRequestsScreen() {
-  const { data, addStockRequest, catchErr, myBranch } = useApp();
+  const { data, addStockRequest, catchErr, toast, myBranch } = useApp();
   const s = data.settings;
   const [open, setOpen] = useState(false);
   const [productId, setProductId] = useState('');
@@ -29,7 +29,7 @@ export default function StockRequestsScreen() {
   };
 
   const submit = async () => {
-    if (lines.length === 0) { catchErr(new Error('Add at least one line'), 'Add a line'); return; }
+    if (lines.length === 0) { toast('Add at least one line'); return; }
     setBusy(true);
     try {
       await addStockRequest(lines, notes);

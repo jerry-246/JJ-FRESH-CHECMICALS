@@ -13,6 +13,7 @@ export const CapitalAccount: React.FC = () => {
     currentUser, 
     sales,
     expenses,
+    cashCredits,
     updateCapital, 
     updateAccountBalance 
   } = useStore();
@@ -53,13 +54,21 @@ export const CapitalAccount: React.FC = () => {
       .reduce((sum, e) => sum + e.amount, 0);
   };
 
-  // Dynamically calculate cash in hand (cash sales - expenses)
+  // Outstanding cash credits (cash physically removed from the till)
+  const getCashCreditsOut = (branchId: string) => {
+    return cashCredits
+      .filter((cc) => cc.branchId === branchId)
+      .reduce((sum, cc) => sum + cc.balance, 0);
+  };
+
+  // Cash in hand = cash sales − expenses − outstanding cash credits
   const getCashInHand = (branchId: string) => {
     const cashSales = sales
       .filter((s) => s.branchId === branchId && s.paymentMethod === 'cash' && !s.isReturned)
-      .reduce((sum, s) => sum + s.amountPaid - s.balance, 0);
+      .reduce((sum, s) => sum + s.amountPaid - Math.max(0, s.balance), 0);
     const branchExpenses = getBranchExpenses(branchId);
-    return cashSales - branchExpenses;
+    const creditsOut = getCashCreditsOut(branchId);
+    return cashSales - branchExpenses - creditsOut;
   };
 
   // Compute dynamic branch data
@@ -71,6 +80,7 @@ export const CapitalAccount: React.FC = () => {
       const totalSales = getBranchSales(branch.id);
       const totalExpenses = getBranchExpenses(branch.id);
       const cashInHand = getCashInHand(branch.id);
+      const cashCreditsOut = getCashCreditsOut(branch.id);
       const openingBalance = account?.openingBalance || 0;
       const currentBalance = openingBalance + totalSales - totalExpenses;
       const initialCapital = capital?.initialCapital || 0;
@@ -85,6 +95,7 @@ export const CapitalAccount: React.FC = () => {
         totalSales,
         totalExpenses,
         cashInHand,
+        cashCreditsOut,
         openingBalance,
         currentBalance,
         initialCapital,
@@ -92,7 +103,7 @@ export const CapitalAccount: React.FC = () => {
         totalCapital,
       };
     });
-  }, [branches, capitals, accountBalances, sales, expenses, branchStocks, products]);
+  }, [branches, capitals, accountBalances, sales, expenses, branchStocks, products, cashCredits]);
 
   const openCapitalModal = (branchId: string) => {
     const capital = capitals.find((c) => c.branchId === branchId);
@@ -181,7 +192,7 @@ export const CapitalAccount: React.FC = () => {
       {/* Branch Details */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
         {branchData.map((data) => {
-          const { branch, capital, stockValue, totalSales, totalExpenses, cashInHand, openingBalance, currentBalance, initialCapital, additionalCapital } = data;
+          const { branch, capital, stockValue, totalSales, totalExpenses, cashInHand, cashCreditsOut, openingBalance, currentBalance, initialCapital, additionalCapital } = data;
 
           return (
             <div key={branch.id} className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
@@ -222,9 +233,26 @@ export const CapitalAccount: React.FC = () => {
                   </div>
                   <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3">
                     <p className="text-xs text-slate-500">Cash in Hand</p>
-                    <p className="text-sm font-semibold text-emerald-600">{formatCurrency(cashInHand)}</p>
+                    <p className={`text-sm font-semibold ${cashInHand < 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                      {formatCurrency(cashInHand)}
+                    </p>
                   </div>
                 </div>
+                {cashCreditsOut > 0 && (
+                  <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 p-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                        Cash Credits Out (not yet repaid)
+                      </span>
+                      <span className="text-sm font-bold text-amber-700 dark:text-amber-400">
+                        −{formatCurrency(cashCreditsOut)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-amber-600 dark:text-amber-500 mt-1">
+                      Already deducted from Cash in Hand above
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Account Section */}

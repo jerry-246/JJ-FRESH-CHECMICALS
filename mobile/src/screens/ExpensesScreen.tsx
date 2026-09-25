@@ -9,7 +9,7 @@ import { formatCurrency, formatDate } from '../lib/format';
 const CATEGORIES = ['Rent', 'Utilities', 'Transport', 'Supplies', 'Salaries', 'Marketing', 'Maintenance', 'Other'];
 
 export default function ExpensesScreen() {
-  const { data, addExpense, deleteExpense, myBranch, catchErr } = useApp();
+  const { data, addExpense, deleteExpense, myBranch, catchErr, toast } = useApp();
   const s = data.settings;
   const [open, setOpen] = useState(false);
   const [cat, setCat] = useState('Other');
@@ -22,7 +22,7 @@ export default function ExpensesScreen() {
 
   const submit = async () => {
     const amt = Number(amount);
-    if (!amt) { catchErr(new Error('Enter an amount'), 'Amount required'); return; }
+    if (!amt) { toast('Enter an amount'); return; }
     setBusy(true);
     try {
       await addExpense(cat, desc, amt);

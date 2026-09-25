@@ -9,13 +9,13 @@ import { formatCurrency } from '../lib/format';
 import { uid } from '../lib/api';
 
 export default function ProductsScreen() {
-  const { data, getStock, saveProduct, catchErr } = useApp();
+  const { data, getStock, saveProduct, catchErr, toast } = useApp();
   const s = data.settings;
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<any>({});
-  const [image, setImage] = useState<{ uri: string; name: string } | null>(null);
+  const [image, setImage] = useState<{ uri: string; name: string; mimeType?: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const list = data.products
@@ -37,14 +37,19 @@ export default function ProductsScreen() {
   const fp = (k: string, v: any) => setForm((f: any) => ({ ...f, [k]: v }));
 
   const pickImage = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6, allowsEditing: true });
-    if (!res.canceled && res.assets[0]) {
-      setImage({ uri: res.assets[0].uri, name: res.assets[0].fileName || 'product.jpg' });
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6, allowsEditing: true });
+      if (!res.canceled && res.assets[0]) {
+        const a = res.assets[0];
+        setImage({ uri: a.uri, name: a.fileName || 'product.jpg', mimeType: a.mimeType });
+      }
+    } catch (e) {
+      catchErr(e, 'Could not open the photo library');
     }
   };
 
   const save = async () => {
-    if (!form.name) { catchErr(new Error('Product name is required'), 'Name required'); return; }
+    if (!form.name) { toast('Product name is required'); return; }
     setBusy(true);
     try {
       const product = {

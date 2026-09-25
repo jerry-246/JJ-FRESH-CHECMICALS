@@ -2,27 +2,33 @@ import React, { useState } from 'react';
 import { View, Text } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { colors } from '../theme';
-import { Screen, Card, Row, Input, Button, Sheet, SectionTitle, Empty } from '../ui';
+import { Screen, Card, Row, Input, Button, Sheet, SectionTitle, Empty, Divider } from '../ui';
 import { formatCurrency } from '../lib/format';
 
 export default function CapitalScreen() {
-  const { data, addCapital, myBranch, getStock, catchErr } = useApp();
+  const { data, addCapital, myBranch, getStock, catchErr, toast } = useApp();
   const s = data.settings;
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const cap = data.capitals.find((c) => c.branchId === myBranch?.id);
+  const branchId = myBranch?.id || '';
+  const cap = data.capitals.find((c) => c.branchId === branchId);
+  const acc = data.accountBalances.find((b) => b.branchId === branchId);
   const stockValue = data.branchStocks
-    .filter((bs) => bs.branchId === myBranch?.id)
+    .filter((bs) => bs.branchId === branchId)
     .reduce((a, bs) => {
       const p = data.products.find((x) => x.id === bs.productId);
-      return a + (p ? bs.quantity * p.buyingPrice : 0);
+      return a + (p ? bs.quantity * p.sellingPrice : 0);
     }, 0);
+  const totalSales = data.sales.filter((x) => x.branchId === branchId && x.paymentMethod !== 'credit').reduce((a, x) => a + x.amountPaid, 0);
+  const totalExpenses = data.expenses.filter((x) => x.branchId === branchId).reduce((a, x) => a + x.amount, 0);
+  const openingBalance = acc?.openingBalance || 0;
+  const currentBalance = openingBalance + totalSales - totalExpenses;
 
   const submit = async () => {
     const amt = Number(amount);
-    if (!amt) { catchErr(new Error('Enter amount'), 'Amount required'); return; }
+    if (!amt) { toast('Enter an amount'); return; }
     setBusy(true);
     try {
       await addCapital(amt);
@@ -47,11 +53,28 @@ export default function CapitalScreen() {
         </Row>
         <Row style={{ justifyContent: 'space-between', marginTop: 6 }}>
           <Text style={{ color: colors.sub }}>Additional capital</Text>
-          <Text style={{ fontWeight: '700', color: colors.text }}>{formatCurrency((cap?.additionalCapital || 0) + (cap?.totalCapital || 0) - (cap?.initialCapital || 0), s)}</Text>
+          <Text style={{ fontWeight: '700', color: colors.text }}>{formatCurrency(cap?.additionalCapital || 0, s)}</Text>
+        </Row>
+        <Divider />
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Text style={{ color: colors.sub }}>Stock value (at selling price)</Text>
+          <Text style={{ fontWeight: '700', color: colors.text }}>{formatCurrency(stockValue, s)}</Text>
         </Row>
         <Row style={{ justifyContent: 'space-between', marginTop: 6 }}>
-          <Text style={{ color: colors.sub }}>Stock value (at cost)</Text>
-          <Text style={{ fontWeight: '700', color: colors.text }}>{formatCurrency(stockValue, s)}</Text>
+          <Text style={{ color: colors.sub }}>Opening balance</Text>
+          <Text style={{ fontWeight: '700', color: colors.text }}>{formatCurrency(openingBalance, s)}</Text>
+        </Row>
+        <Row style={{ justifyContent: 'space-between', marginTop: 6 }}>
+          <Text style={{ color: colors.sub }}>Sales (paid)</Text>
+          <Text style={{ fontWeight: '700', color: colors.text }}>{formatCurrency(totalSales, s)}</Text>
+        </Row>
+        <Row style={{ justifyContent: 'space-between', marginTop: 6 }}>
+          <Text style={{ color: colors.sub }}>Expenses</Text>
+          <Text style={{ fontWeight: '700', color: colors.text }}>{formatCurrency(totalExpenses, s)}</Text>
+        </Row>
+        <Row style={{ justifyContent: 'space-between', marginTop: 8 }}>
+          <Text style={{ fontWeight: '800', color: colors.text }}>Account balance</Text>
+          <Text style={{ fontWeight: '800', color: currentBalance >= 0 ? colors.primary : colors.danger }}>{formatCurrency(currentBalance, s)}</Text>
         </Row>
       </Card>
       <SectionTitle title="Capital injections" />

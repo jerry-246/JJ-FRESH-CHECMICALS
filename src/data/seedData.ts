@@ -17,6 +17,8 @@ import {
   Capital,
   StockRequest,
   StockAddition,
+  QuickSaleButton,
+  CashCredit,
 } from '../types';
 
 // ============================================
@@ -27,7 +29,6 @@ export const defaultSettings: SystemSettings = {
   businessAddress: 'Plot 45, Kampala Road, Uganda',
   businessPhone: '+256 700 123456',
   businessEmail: 'info@jjfreshchemicals.ug',
-  logoUrl: '',
   taxRate: 18,
   currency: 'UGX',
   lowStockThreshold: 20,
@@ -863,6 +864,141 @@ export const stockAdditions: StockAddition[] = [
 ];
 
 // ============================================
+// CASH CREDITS (cash taken out of the till)
+// ============================================
+export const cashCredits: CashCredit[] = [
+  {
+    id: 'cc-1',
+    reference: 'CC-00001',
+    branchId: 'branch-1',
+    recipientName: 'Sarah Auma',
+    recipientUserId: 'user-3',
+    type: 'staff_advance',
+    reason: 'Salary advance requested mid-month',
+    amount: 100000,
+    amountRepaid: 40000,
+    balance: 60000,
+    status: 'partial',
+    date: '2024-06-10',
+    dueDate: '2024-07-05',
+    repayments: [
+      {
+        id: 'ccr-1',
+        amount: 40000,
+        date: '2024-06-20',
+        note: 'Part payment deducted from salary',
+        recordedBy: 'user-1',
+      },
+    ],
+    recordedBy: 'user-1',
+    createdAt: '2024-06-10T09:00:00Z',
+    updatedAt: '2024-06-20T09:00:00Z',
+  },
+  {
+    id: 'cc-2',
+    reference: 'CC-00002',
+    branchId: 'branch-2',
+    recipientName: 'Jerry (Proprietor)',
+    recipientUserId: 'user-1',
+    type: 'owner_drawing',
+    reason: 'Owner cash withdrawal from till',
+    amount: 250000,
+    amountRepaid: 0,
+    balance: 250000,
+    status: 'outstanding',
+    date: '2024-06-12',
+    repayments: [],
+    recordedBy: 'user-1',
+    createdAt: '2024-06-12T15:30:00Z',
+    updatedAt: '2024-06-12T15:30:00Z',
+  },
+  {
+    id: 'cc-3',
+    reference: 'CC-00003',
+    branchId: 'branch-1',
+    recipientName: 'Transport - Boda delivery',
+    type: 'petty_cash',
+    reason: 'Petty cash float for deliveries',
+    amount: 30000,
+    amountRepaid: 30000,
+    balance: 0,
+    status: 'settled',
+    date: '2024-06-05',
+    repayments: [
+      {
+        id: 'ccr-2',
+        amount: 30000,
+        date: '2024-06-08',
+        note: 'Returned unused float',
+        recordedBy: 'user-2',
+      },
+    ],
+    recordedBy: 'user-2',
+    createdAt: '2024-06-05T08:00:00Z',
+    updatedAt: '2024-06-08T17:00:00Z',
+  },
+];
+
+// ============================================
+// QUICK SALE BUTTONS
+// ============================================
+export const quickSaleButtons: QuickSaleButton[] = [
+  {
+    id: 'qb-1',
+    label: 'Coke 500ml',
+    items: [{ productId: 'prod-9', quantity: 1 }],
+    color: 'red',
+    branchScope: 'all',
+    isActive: true,
+    createdBy: 'user-1',
+    createdAt: '2024-06-01T00:00:00Z',
+  },
+  {
+    id: 'qb-2',
+    label: 'Water 500ml',
+    items: [{ productId: 'prod-10', quantity: 1 }],
+    color: 'blue',
+    branchScope: 'all',
+    isActive: true,
+    createdBy: 'user-1',
+    createdAt: '2024-06-01T00:00:00Z',
+  },
+  {
+    id: 'qb-3',
+    label: 'Bleach 5L',
+    items: [{ productId: 'prod-1', quantity: 1 }],
+    color: 'emerald',
+    branchScope: 'all',
+    isActive: true,
+    createdBy: 'user-1',
+    createdAt: '2024-06-01T00:00:00Z',
+  },
+  {
+    id: 'qb-4',
+    label: 'Drink Combo',
+    items: [
+      { productId: 'prod-9', quantity: 2 },
+      { productId: 'prod-10', quantity: 2 },
+    ],
+    color: 'orange',
+    branchScope: 'all',
+    isActive: true,
+    createdBy: 'user-1',
+    createdAt: '2024-06-01T00:00:00Z',
+  },
+  {
+    id: 'qb-5',
+    label: 'Kavera Bundle x50',
+    items: [{ productId: 'prod-7', quantity: 50 }],
+    color: 'purple',
+    branchScope: 'all',
+    isActive: true,
+    createdBy: 'user-2',
+    createdAt: '2024-06-02T00:00:00Z',
+  },
+];
+
+// ============================================
 // AUDIT LOGS
 // ============================================
 export const auditLogs: AuditLog[] = [
@@ -934,18 +1070,8 @@ export const auditLogs: AuditLog[] = [
 // ============================================
 // HELPER FUNCTIONS
 // ============================================
-let appCurrency = 'UGX';
-
-// Update the currency used by formatCurrency (synced from Settings on login).
-export const setAppCurrency = (currency?: string) => {
-  appCurrency = (currency || 'UGX').trim() || 'UGX';
-};
-
-export const getAppCurrency = () => appCurrency;
-
-export function generateInvoiceNumber(branchId: string, branchName?: string): string {
-  const letters = (branchName || '').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
-  const prefix = letters || branchId.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'SHOP';
+export function generateInvoiceNumber(branchId: string): string {
+  const prefix = branchId === 'branch-1' ? 'MAS' : 'IGA';
   const timestamp = Date.now().toString().slice(-5);
   return `INV-${prefix}-${timestamp}`;
 }
@@ -957,7 +1083,7 @@ export function generateId(): string {
 export function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('en-UG', {
     style: 'currency',
-    currency: appCurrency,
+    currency: 'UGX',
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount);

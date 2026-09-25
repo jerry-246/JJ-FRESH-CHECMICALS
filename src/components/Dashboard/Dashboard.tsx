@@ -48,16 +48,56 @@ export const Dashboard: React.FC = () => {
     return sales.filter((s) => s.branchId === userBranchId && !s.isReturned);
   }, [sales, isAdmin, userBranchId]);
 
-  // Calculate statistics
+  // Local-date helper (avoids UTC drift — Uganda is UTC+3)
+  const toLocalDateKey = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  // ============================================
+  // ALL SUMMARIES BELOW ARE COMPUTED FROM SALES HISTORY
+  // ============================================
   const stats = useMemo(() => {
-    const today = new Date().toISOString().split('T')[0];
-    const todaySales = filteredSales.filter(
-      (s) => s.createdAt.startsWith(today)
-    );
-    
-    const todayRevenue = todaySales.reduce((sum, s) => sum + s.totalAmount, 0);
-    const todayProfit = todaySales.reduce((sum, s) => sum + s.profit, 0);
+    const now = new Date();
+    const todayKey = toLocalDateKey(now);
+
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayKey = toLocalDateKey(yesterday);
+
+    const weekAgo = new Date(now);
+    weekAgo.setDate(weekAgo.getDate() - 6);
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const saleKey = (s: { createdAt: string }) => toLocalDateKey(new Date(s.createdAt));
+
+    const todaySales = filteredSales.filter((s) => saleKey(s) === todayKey);
+    const yesterdaySales = filteredSales.filter((s) => saleKey(s) === yesterdayKey);
+    const weekSales = filteredSales.filter((s) => new Date(s.createdAt) >= weekAgo && saleKey(s) <= todayKey);
+    const monthSales = filteredSales.filter((s) => new Date(s.createdAt) >= monthStart);
+
+    const sum = (arr: typeof filteredSales, field: 'totalAmount' | 'profit') =>
+      arr.reduce((acc, s) => acc + s[field], 0);
+
+    const todayRevenue = sum(todaySales, 'totalAmount');
+    const todayProfit = sum(todaySales, 'profit');
     const todayTransactions = todaySales.length;
+
+    const yesterdayRevenue = sum(yesterdaySales, 'totalAmount');
+    const weekRevenue = sum(weekSales, 'totalAmount');
+    const monthRevenue = sum(monthSales, 'totalAmount');
+
+    // Real day-over-day change from sales history (no hard-coded %)
+    const dayChange =
+      yesterdayRevenue > 0
+        ? ((todayRevenue - yesterdayRevenue) / yesterdayRevenue) * 100
+        : todayRevenue > 0
+        ? 100
+        : 0;
+
+    // Cash collected today vs credit taken today (from history)
+    const cashCollectedToday = todaySales.reduce((acc, s) => acc + s.amountPaid, 0);
+    const creditToday = todaySales
+      .filter((s) => s.paymentMethod === 'credit')
+      .reduce((acc, s) => acc + (s.totalAmount - s.amountPaid), 0);
 
     // Stock calculations
     const relevantStocks = isAdmin
@@ -71,23 +111,27 @@ export const Dashboard: React.FC = () => {
 
     const outOfStockCount = relevantStocks.filter((bs) => bs.quantity === 0).length;
 
-    const totalStockValue = relevantStocks.reduce((sum, bs) => {
+    const totalStockValue = relevantStocks.reduce((sumv, bs) => {
       const product = products.find((p) => p.id === bs.productId);
-      return sum + (product ? bs.quantity * product.sellingPrice : 0);
+      return sumv + (product ? bs.quantity * product.sellingPrice : 0);
     }, 0);
 
-    const pendingTransfers = stockTransfers.filter(
-      (t) => t.status === 'pending'
-    ).length;
+    const pendingTransfers = stockTransfers.filter((t) => t.status === 'pending').length;
 
-    // Total sales (all time)
-    const totalSales = filteredSales.reduce((sum, s) => sum + s.totalAmount, 0);
-    const totalProfit = filteredSales.reduce((sum, s) => sum + s.profit, 0);
+    // All-time totals from sales history
+    const totalSales = sum(filteredSales, 'totalAmount');
+    const totalProfit = sum(filteredSales, 'profit');
 
     return {
       todayRevenue,
       todayProfit,
       todayTransactions,
+      yesterdayRevenue,
+      weekRevenue,
+      monthRevenue,
+      dayChange,
+      cashCollectedToday,
+      creditToday,
       totalProducts: products.length,
       totalCustomers: customers.length,
       totalStockValue,
@@ -99,14 +143,25 @@ export const Dashboard: React.FC = () => {
     };
   }, [filteredSales, products, customers, branchStocks, stockTransfers, isAdmin, userBranchId]);
 
-  // Chart data - Daily sales for last 7 days with profit margin
+  // Most recent sales straight from sales history
+  const recentSales = useMemo(
+    () =>
+      [...filteredSales]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 6),
+    [filteredSales]
+  );
+
+  // Chart data - Daily sales for last 7 days with profit margin (local dates)
   const dailySalesData = useMemo(() => {
     const days = [];
     for (let i = 6; i >= 0; i--) {
       const date = new Date();
       date.setDate(date.getDate() - i);
-      const dateStr = date.toISOString().split('T')[0];
-      const daySales = filteredSales.filter((s) => s.createdAt.startsWith(dateStr));
+      const dateStr = toLocalDateKey(date);
+      const daySales = filteredSales.filter(
+        (s) => toLocalDateKey(new Date(s.createdAt)) === dateStr
+      );
       const totalSales = daySales.reduce((sum, s) => sum + s.totalAmount, 0);
       const totalProfit = daySales.reduce((sum, s) => sum + s.profit, 0);
       const profitMargin = totalSales > 0 ? (totalProfit / totalSales) * 100 : 0;
@@ -215,11 +270,12 @@ export const Dashboard: React.FC = () => {
   }, [branchStocks, products, branches, isAdmin, userBranchId]);
 
   const statCards = useMemo(() => {
-    const profitMargin = stats.todayRevenue > 0 
+    const profitMargin = stats.todayRevenue > 0
       ? ((stats.todayProfit / stats.todayRevenue) * 100).toFixed(1)
       : '0';
 
     const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const changeLabel = `${stats.dayChange >= 0 ? '+' : ''}${stats.dayChange.toFixed(0)}% vs yesterday (${formatCurrency(stats.yesterdayRevenue)})`;
 
     const cards: Array<{
       title: string;
@@ -229,11 +285,25 @@ export const Dashboard: React.FC = () => {
       subtitle?: string;
     }> = [
       {
-        title: today,
+        title: `Today — ${today}`,
         value: formatCurrency(stats.todayRevenue),
         icon: <DollarSign size={24} />,
         color: 'bg-emerald-500',
-        subtitle: 'Daily Revenue',
+        subtitle: `${stats.todayTransactions} transactions · from sales history`,
+      },
+      {
+        title: 'Last 7 Days',
+        value: formatCurrency(stats.weekRevenue),
+        icon: <TrendingUp size={24} />,
+        color: 'bg-indigo-500',
+        subtitle: changeLabel,
+      },
+      {
+        title: 'This Month',
+        value: formatCurrency(stats.monthRevenue),
+        icon: <TrendingUp size={24} />,
+        color: 'bg-cyan-600',
+        subtitle: 'From sales history',
       },
     ];
 
@@ -244,7 +314,14 @@ export const Dashboard: React.FC = () => {
         value: formatCurrency(stats.todayProfit),
         icon: <TrendingUp size={24} />,
         color: 'bg-blue-500',
-        subtitle: `Margin: ${profitMargin}%`,
+        subtitle: `Margin: ${profitMargin}% · All-time profit: ${formatCurrency(stats.totalProfit)}`,
+      });
+      cards.push({
+        title: 'Cash Collected Today',
+        value: formatCurrency(stats.cashCollectedToday),
+        icon: <DollarSign size={24} />,
+        color: 'bg-green-600',
+        subtitle: stats.creditToday > 0 ? `Credit outstanding today: ${formatCurrency(stats.creditToday)}` : 'No credit sales today',
       });
     }
 
@@ -274,12 +351,6 @@ export const Dashboard: React.FC = () => {
     }
 
     cards.push(
-      {
-        title: 'Transactions Today',
-        value: stats.todayTransactions.toString(),
-        icon: <DollarSign size={24} />,
-        color: 'bg-indigo-500',
-      },
       {
         title: 'Low Stock Alerts',
         value: stats.lowStockCount.toString(),
@@ -467,6 +538,61 @@ export const Dashboard: React.FC = () => {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* Recent Sales — straight from sales history */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-200 dark:border-slate-700">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-semibold text-slate-800 dark:text-white">
+            Recent Sales History
+          </h3>
+          <span className="text-xs text-slate-400">
+            {filteredSales.length} total transaction{filteredSales.length !== 1 ? 's' : ''}
+          </span>
+        </div>
+        {recentSales.length === 0 ? (
+          <p className="text-center text-slate-500 py-6 text-sm">
+            No sales recorded yet. Sales made in the POS or via Quick Sale buttons appear here.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-700">
+            {recentSales.map((s) => (
+              <div key={s.id} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-800 dark:text-white truncate">
+                    {s.invoiceNumber}
+                    {isAdmin && (
+                      <span className="ml-2 text-xs font-normal text-slate-400">
+                        {branches.find((b) => b.id === s.branchId)?.name?.replace(' Shop', '')}
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {new Date(s.createdAt).toLocaleString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                    {' · '}
+                    <span className="capitalize">{s.paymentMethod.replace('_', ' ')}</span>
+                    {s.amountPaid < s.totalAmount && (
+                      <span className="text-orange-500"> · owes {formatCurrency(s.totalAmount - s.amountPaid)}</span>
+                    )}
+                  </p>
+                </div>
+                <div className="text-right flex-shrink-0">
+                  <p className="text-sm font-bold text-slate-800 dark:text-white">
+                    {formatCurrency(s.totalAmount)}
+                  </p>
+                  {isAdmin && (
+                    <p className="text-xs text-emerald-600">+{formatCurrency(s.profit)}</p>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>

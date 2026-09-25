@@ -5,11 +5,17 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from './theme';
+import { colors, usePalette } from './theme';
+
+export function useThemeStyles() {
+  usePalette();
+  return makeStyles();
+}
 
 export function Screen({ children, refresh, refreshing, onRefresh }: {
   children: React.ReactNode; refresh?: boolean; refreshing?: boolean; onRefresh?: () => void;
 }) {
+  const styles = useThemeStyles();
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView
@@ -29,12 +35,14 @@ export function Row({ children, style }: { children: React.ReactNode; style?: an
 }
 
 export function Card({ children, style }: { children: React.ReactNode; style?: any }) {
+  const styles = useThemeStyles();
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
 export function StatCard({ label, value, icon, color = colors.primary, onPress }: {
   label: string; value: string; icon: keyof typeof Ionicons.glyphMap; color?: string; onPress?: () => void;
 }) {
+  const styles = useThemeStyles();
   return (
     <Pressable onPress={onPress} style={[styles.stat, { borderLeftColor: color }]}>
       <Row>
@@ -50,8 +58,9 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
   label: string; onPress?: () => void; variant?: 'primary' | 'outline' | 'danger' | 'subtle';
   disabled?: boolean; loading?: boolean; icon?: keyof typeof Ionicons.glyphMap; style?: any;
 }) {
+  const styles = useThemeStyles();
   const bg = variant === 'primary' ? colors.primary : variant === 'danger' ? colors.danger : 'transparent';
-  const bgDis = variant === 'primary' || variant === 'danger' ? '#a7f3d0' : '#e2e8f0';
+  const bgDis = variant === 'primary' || variant === 'danger' ? colors.primarySoft : colors.border;
   return (
     <Pressable
       onPress={onPress}
@@ -69,6 +78,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
 }
 
 export function Input(props: TextInputProps & { label?: string }) {
+  const styles = useThemeStyles();
   const { label, ...rest } = props;
   return (
     <View style={{ marginBottom: 12 }}>
@@ -85,39 +95,34 @@ export function Input(props: TextInputProps & { label?: string }) {
 export function Picker({ label, value, options, onChange }: {
   label: string; value: string; options: { label: string; value: string }[]; onChange: (v: string) => void;
 }) {
+  const styles = useThemeStyles();
   const [open, setOpen] = React.useState(false);
   const current = options.find((o) => o.value === value);
   return (
     <View style={{ marginBottom: 12 }}>
       <Text style={styles.label}>{label}</Text>
       <Pressable
-        onPress={() => setOpen(true)}
+        onPress={() => setOpen((o) => !o)}
         style={[styles.input, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
       >
-        <Text style={{ fontSize: 15, color: colors.text }}>
+        <Text style={{ fontSize: 15, color: current ? colors.text : colors.muted, flex: 1 }}>
           {current ? current.label : 'Select…'}
         </Text>
-        <Ionicons name="chevron-down" size={18} color={colors.sub} />
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.sub} />
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: 24 }} onPress={() => setOpen(false)}>
-          <View style={{ backgroundColor: colors.card, borderRadius: 14, overflow: 'hidden' }}>
-            <View style={{ padding: 14, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-              <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text }}>{label}</Text>
-            </View>
-            {options.map((o) => (
-              <Pressable
-                key={o.value}
-                onPress={() => { onChange(o.value); setOpen(false); }}
-                style={{ paddingVertical: 14, paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: colors.border }}
-              >
-                <Text style={{ fontSize: 15, color: o.value === value ? colors.primary : colors.text, fontWeight: o.value === value ? '700' : '400' }}>{o.label}</Text>
-                {o.value === value ? <Ionicons name="checkmark" size={18} color={colors.primary} /> : null}
-              </Pressable>
-            ))}
-          </View>
-        </Pressable>
-      </Modal>
+      {open ? (
+        <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 10, marginTop: 4, borderCurve: 'continuous', overflow: 'hidden' }}>
+          {options.map((o) => (
+            <Pressable
+              key={o.value}
+              onPress={() => { onChange(o.value); setOpen(false); }}
+              style={{ paddingVertical: 12, paddingHorizontal: 14, backgroundColor: o.value === value ? colors.primarySoft : colors.card, borderBottomWidth: 1, borderBottomColor: colors.border }}
+            >
+              <Text style={{ fontSize: 15, color: o.value === value ? colors.primary : colors.text, fontWeight: o.value === value ? '700' : '400' }}>{o.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -125,6 +130,7 @@ export function Picker({ label, value, options, onChange }: {
 export function ListItem({ title, subtitle, right, onPress, icon }: {
   title: string; subtitle?: string; right?: React.ReactNode; onPress?: () => void; icon?: keyof typeof Ionicons.glyphMap;
 }) {
+  const styles = useThemeStyles();
   return (
     <Pressable onPress={onPress} style={styles.item}>
       <View style={{ flex: 1 }}>
@@ -168,6 +174,7 @@ export function Empty({ text = 'Nothing here yet', icon = 'file-tray-outline' }:
 export function Sheet({ visible, title, children, onClose }: {
   visible: boolean; title: string; children: React.ReactNode; onClose: () => void;
 }) {
+  const styles = useThemeStyles();
   const { height } = useWindowDimensions();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -191,7 +198,7 @@ export function Divider() {
   return <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 12 }} />;
 }
 
-const styles = StyleSheet.create({
+const makeStyles = () => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   card: { backgroundColor: colors.card, borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
   stat: { flex: 1, backgroundColor: colors.card, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.border, borderLeftWidth: 4, marginBottom: 10, marginRight: 8 },

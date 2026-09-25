@@ -7,7 +7,7 @@ import { uid } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 
 export default function UsersScreen() {
-  const { data, saveUser, catchErr, user } = useApp();
+  const { data, saveUser, catchErr, toast, user } = useApp();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [password, setPassword] = useState('');
@@ -17,8 +17,8 @@ export default function UsersScreen() {
   const reset = () => { setOpen(false); setEditing(null); setForm({}); setPassword(''); };
 
   const save = async () => {
-    if (!form.username) { catchErr(new Error('Username required'), 'Username required'); return; }
-    if (!editing && !password) { catchErr(new Error('Password required for new user'), 'Password required'); return; }
+    if (!form.username) { toast('Username is required'); return; }
+    if (!editing && !password) { toast('Password is required for a new user'); return; }
     setBusy(true);
     try {
       const u = {
@@ -28,7 +28,7 @@ export default function UsersScreen() {
         branchId: form.branchId || null, isActive: form.isActive !== false,
         createdAt: editing ? data.users.find((x) => x.id === editing)?.createdAt || new Date().toISOString() : new Date().toISOString(),
       };
-      await saveUser(u as any, password || undefined);
+      await saveUser(u as any, password && password !== '__reset__' ? password : undefined);
       reset();
     } catch (e) {
       catchErr(e, 'Could not save user');

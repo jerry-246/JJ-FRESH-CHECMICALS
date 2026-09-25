@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Menu, Bell, Moon, Sun, Lock, ChevronDown, MapPin } from 'lucide-react';
+import { Menu, Bell, Moon, Sun, Lock, ChevronDown } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { ChangePassword } from '../Account/ChangePassword';
 
@@ -16,7 +16,6 @@ export const Header: React.FC<HeaderProps> = ({
   isDarkMode,
   onToggleDarkMode,
   pageTitle,
-  onNavigate,
 }) => {
   const { currentUser, branches, getUnreadNotificationCount } = useStore();
   const unreadCount = getUnreadNotificationCount();
@@ -42,9 +41,8 @@ export const Header: React.FC<HeaderProps> = ({
               {pageTitle}
             </h1>
             {currentBranch && (
-              <p className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                <MapPin size={14} className="text-emerald-500" />
-                {currentBranch.name}
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                📍 {currentBranch.name}
               </p>
             )}
           </div>
@@ -66,8 +64,6 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Notifications */}
           <button
-            onClick={() => onNavigate?.('notifications')}
-            title="Notifications"
             className="relative p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
           >
             <Bell size={20} className="text-slate-600 dark:text-slate-300" />
@@ -114,9 +110,8 @@ export const Header: React.FC<HeaderProps> = ({
                     <p className="text-xs text-slate-500 mt-0.5">{currentUser?.email}</p>
                     <p className="text-xs text-slate-500">@{currentUser?.username}</p>
                     {currentBranch && (
-                      <span className="inline-flex items-center gap-1 mt-2 text-xs bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded">
-                        <MapPin size={12} />
-                        {currentBranch.name}
+                      <span className="inline-block mt-2 text-xs bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded">
+                        📍 {currentBranch.name}
                       </span>
                     )}
                   </div>

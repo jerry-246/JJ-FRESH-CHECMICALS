@@ -1,43 +1,240 @@
-// Opens a clean print window with ONLY the receipt content, so printing
-// never includes the app UI, sidebar, or quiet zone.
-export const printReceipt = () => {
-  const receipt = document.getElementById('receipt');
-  if (!receipt) return;
+// ============================================
+// Receipt Printing Utility
+// Generates a thermal-printer friendly (80mm) receipt
+// and opens the browser print dialog.
+// Used by both the POS and the Sales History view.
+// ============================================
 
-  let win: Window | null = null;
-  try {
-    win = window.open('', '_blank', 'width=400,height=650');
-  } catch {
-    win = null;
+export interface ReceiptLineItem {
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+}
+
+export interface ReceiptData {
+  businessName: string;
+  businessAddress?: string;
+  businessPhone?: string;
+  branchName?: string;
+  invoiceNumber: string;
+  dateTime: string;
+  cashierName?: string;
+  customerName?: string;
+  customerPhone?: string;
+  paymentMethod: string;
+  items: ReceiptLineItem[];
+  subtotal: number;
+  discount: number;
+  vat: number;
+  total: number;
+  amountPaid: number;
+  /** Positive = change due to customer, negative = balance owed (credit) */
+  balance: number;
+  footer?: string;
+  /** Marks the printout as a duplicate when reprinted from history */
+  isReprint?: boolean;
+}
+
+const money = (n: number) =>
+  new Intl.NumberFormat('en-UG', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(Math.round(n));
+
+const qty = (n: number) => (Number.isInteger(n) ? String(n) : String(n));
+
+const escapeHtml = (value: string) =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+export function buildReceiptHtml(r: ReceiptData): string {
+  const itemRows = r.items
+    .map(
+      (item) => `
+      <tr class="item">
+        <td colspan="2" class="name">${escapeHtml(item.name)}</td>
+      </tr>
+      <tr class="item">
+        <td class="muted">${qty(item.quantity)} x ${money(item.unitPrice)}</td>
+        <td class="right">${money(item.total)}</td>
+      </tr>`
+    )
+    .join('');
+
+  const owed = r.balance < 0 ? Math.abs(r.balance) : 0;
+  const change = r.balance > 0 ? r.balance : 0;
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Receipt ${escapeHtml(r.invoiceNumber)}</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Courier New", Courier, monospace;
+    color: #000;
+    background: #fff;
+    margin: 0;
+    padding: 12px;
+    width: 80mm;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .center { text-align: center; }
+  .right { text-align: right; }
+  .muted { color: #444; }
+  .business { font-size: 16px; font-weight: bold; letter-spacing: 0.5px; }
+  .small { font-size: 11px; }
+  .divider { border-top: 1px dashed #000; margin: 8px 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 1px 0; vertical-align: top; }
+  .name { font-weight: bold; }
+  .totals td { padding: 2px 0; }
+  .grand {
+    font-size: 15px;
+    font-weight: bold;
+    border-top: 1px solid #000;
+    border-bottom: 1px solid #000;
+  }
+  .owed {
+    margin-top: 8px;
+    border: 2px solid #000;
+    padding: 6px;
+    text-align: center;
+    font-weight: bold;
+  }
+  .reprint {
+    text-align: center;
+    border: 1px dashed #000;
+    padding: 3px;
+    margin-bottom: 8px;
+    font-weight: bold;
+    letter-spacing: 1px;
+  }
+  .footer { margin-top: 12px; text-align: center; font-size: 11px; }
+  .toolbar { margin-bottom: 12px; text-align: center; }
+  .toolbar button {
+    font-family: system-ui, sans-serif;
+    padding: 8px 18px;
+    margin: 0 4px;
+    border: none;
+    border-radius: 6px;
+    background: #10b981;
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .toolbar button.secondary { background: #64748b; }
+  @media print {
+    .toolbar { display: none; }
+    body { padding: 0; width: auto; }
+    @page { size: 80mm auto; margin: 3mm; }
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <button onclick="window.print()">Print</button>
+    <button class="secondary" onclick="window.close()">Close</button>
+  </div>
+
+  ${r.isReprint ? '<div class="reprint">*** REPRINT / DUPLICATE ***</div>' : ''}
+
+  <div class="center">
+    <div class="business">${escapeHtml(r.businessName)}</div>
+    ${r.branchName ? `<div class="small">${escapeHtml(r.branchName)}</div>` : ''}
+    ${r.businessAddress ? `<div class="small muted">${escapeHtml(r.businessAddress)}</div>` : ''}
+    ${r.businessPhone ? `<div class="small muted">${escapeHtml(r.businessPhone)}</div>` : ''}
+  </div>
+
+  <div class="divider"></div>
+
+  <table>
+    <tr><td class="muted">Invoice:</td><td class="right"><strong>${escapeHtml(r.invoiceNumber)}</strong></td></tr>
+    <tr><td class="muted">Date:</td><td class="right">${escapeHtml(r.dateTime)}</td></tr>
+    ${r.cashierName ? `<tr><td class="muted">Served by:</td><td class="right">${escapeHtml(r.cashierName)}</td></tr>` : ''}
+    ${r.customerName ? `<tr><td class="muted">Customer:</td><td class="right">${escapeHtml(r.customerName)}</td></tr>` : ''}
+    ${r.customerPhone ? `<tr><td class="muted">Phone:</td><td class="right">${escapeHtml(r.customerPhone)}</td></tr>` : ''}
+    <tr><td class="muted">Payment:</td><td class="right">${escapeHtml(r.paymentMethod.replace('_', ' ').toUpperCase())}</td></tr>
+  </table>
+
+  <div class="divider"></div>
+
+  <table>${itemRows}</table>
+
+  <div class="divider"></div>
+
+  <table class="totals">
+    <tr><td class="muted">Subtotal</td><td class="right">${money(r.subtotal)}</td></tr>
+    ${r.discount > 0 ? `<tr><td class="muted">Discount</td><td class="right">-${money(r.discount)}</td></tr>` : ''}
+    ${r.vat > 0 ? `<tr><td class="muted">VAT</td><td class="right">${money(r.vat)}</td></tr>` : ''}
+    <tr class="grand"><td>TOTAL</td><td class="right">UGX ${money(r.total)}</td></tr>
+    <tr><td class="muted">Paid</td><td class="right">${money(r.amountPaid)}</td></tr>
+    ${change > 0 ? `<tr><td class="muted">Change</td><td class="right">${money(change)}</td></tr>` : ''}
+  </table>
+
+  ${
+    owed > 0
+      ? `<div class="owed">
+           BALANCE OWED: UGX ${money(owed)}<br />
+           <span class="small">*** CREDIT SALE - PAYMENT PENDING ***</span>
+         </div>`
+      : ''
   }
 
-  // Popups blocked: fall back to printing the page.
-  if (!win) {
-    window.print();
+  <div class="footer">
+    <div>${escapeHtml(r.footer || 'Thank you for your business!')}</div>
+    <div class="muted small">Printed: ${escapeHtml(new Date().toLocaleString())}</div>
+  </div>
+
+  <script>
+    window.addEventListener('load', function () {
+      setTimeout(function () { window.print(); }, 350);
+    });
+  </script>
+</body>
+</html>`;
+}
+
+/**
+ * Opens a print window for the given receipt.
+ * Falls back to an inline hidden iframe if popups are blocked.
+ */
+export function printReceipt(data: ReceiptData): void {
+  const html = buildReceiptHtml(data);
+  const win = window.open('', '_blank', 'width=380,height=640');
+
+  if (win) {
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
     return;
   }
 
-  win.document.write(
-    '<!doctype html><html><head><meta charset="utf-8"><title>Receipt</title>' +
-      '<style>' +
-      '@page { margin: 4mm; }' +
-      'body { background:#fff; margin:0; padding:16px; }' +
-      '#receipt-root { width: 300px; margin: 0 auto; }' +
-      '</style>' +
-      '</head><body><div id="receipt-root"></div></body></html>'
-  );
-  win.document.close();
+  // Popup blocked — print via a hidden iframe instead
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
 
-  const root = win.document.getElementById('receipt-root');
-  if (root) root.innerHTML = receipt.innerHTML;
+  const doc = iframe.contentWindow?.document;
+  if (!doc) return;
+  doc.open();
+  doc.write(html);
+  doc.close();
 
-  // Copy the app styles so Tailwind classes on the receipt still apply.
-  document.querySelectorAll('style').forEach((s) => {
-    win!.document.head.appendChild(s.cloneNode(true));
-  });
-
-  win.focus();
   setTimeout(() => {
-    win!.print();
-  }, 350);
-};
+    iframe.contentWindow?.focus();
+    iframe.contentWindow?.print();
+    setTimeout(() => document.body.removeChild(iframe), 1500);
+  }, 400);
+}

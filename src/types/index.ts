@@ -300,7 +300,6 @@ export interface SystemSettings {
   businessAddress: string;
   businessPhone: string;
   businessEmail: string;
-  logoUrl: string;
   taxRate: number;
   currency: string;
   lowStockThreshold: number;
@@ -398,4 +397,73 @@ export interface StockAddition {
   }[];
   totalCost: number;
   addedAt: string;
+}
+
+// ============================================
+// CASH CREDITS
+// Money taken OUT of the till (staff advance, owner drawing,
+// loan, petty cash). Different from Credit Sales — no goods
+// leave the shop, only cash. Directly reduces Cash at Hand
+// until it is repaid.
+// ============================================
+export type CashCreditType =
+  | 'staff_advance'
+  | 'owner_drawing'
+  | 'loan'
+  | 'petty_cash'
+  | 'other';
+
+export type CashCreditStatus = 'outstanding' | 'partial' | 'settled';
+
+export interface CashCreditRepayment {
+  id: string;
+  amount: number;
+  date: string;
+  note: string;
+  recordedBy: string;
+}
+
+export interface CashCredit {
+  id: string;
+  reference: string;
+  branchId: string;
+  recipientName: string;
+  /** Set when the recipient is a system user (staff) */
+  recipientUserId?: string;
+  type: CashCreditType;
+  reason: string;
+  amount: number;
+  amountRepaid: number;
+  balance: number;
+  status: CashCreditStatus;
+  date: string;
+  dueDate?: string;
+  repayments: CashCreditRepayment[];
+  recordedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ============================================
+// QUICK SALE BUTTONS
+// Preset one-tap sale buttons created by HQ.
+// Tapping one instantly creates a cash sale,
+// deducts branch stock, and writes to sales history.
+// ============================================
+export interface QuickSaleItem {
+  productId: string;
+  quantity: number;
+}
+
+export type QuickButtonColor = 'emerald' | 'blue' | 'orange' | 'purple' | 'red' | 'cyan';
+
+export interface QuickSaleButton {
+  id: string;
+  label: string;
+  items: QuickSaleItem[];
+  color: QuickButtonColor;
+  branchScope: string; // 'all' or a branch id
+  isActive: boolean;
+  createdBy: string;
+  createdAt: string;
 }

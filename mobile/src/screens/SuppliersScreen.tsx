@@ -6,17 +6,17 @@ import { Screen, Card, Row, Input, Button, Sheet, SectionTitle, Empty } from '..
 import { uid } from '../lib/api';
 
 export default function SuppliersScreen() {
-  const { data, saveSupplier, catchErr } = useApp();
+  const { data, saveSupplier, catchErr, toast } = useApp();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<any>({ name: '', contactPerson: '', phone: '', email: '', address: '' });
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
-    if (!form.name.trim()) { catchErr(new Error('Name required'), 'Name required'); return; }
+    if (!form.name.trim()) { toast('Supplier name is required'); return; }
     setBusy(true);
     try {
-      await saveSupplier({ id: editing || uid('sup'), ...form, isActive: true });
+      await saveSupplier({ id: editing || uid('sup'), ...form, isActive: true, createdAt: editing ? (data.suppliers.find((x) => x.id === editing)?.createdAt || new Date().toISOString()) : new Date().toISOString() });
       setOpen(false);
       setForm({ name: '', contactPerson: '', phone: '', email: '', address: '' });
     } catch (e) {

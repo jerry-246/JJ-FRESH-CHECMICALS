@@ -4,21 +4,35 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp } from '../context/AppContext';
 import { colors } from '../theme';
-import { Screen, Card, Input, Button, Row, Divider, SectionTitle } from '../ui';
-import { api } from '../lib/api';
+import { Screen, Card, Input, Button, Row, Divider, SectionTitle, Picker } from '../ui';
+import { api, User } from '../lib/api';
 
 export default function SettingsScreen() {
-  const { data, saveSettings, myBranch, user, catchErr } = useApp();
+  const { data, saveSettings, saveUser, myBranch, user, catchErr, notify, toast, themeMode, setThemeMode } = useApp();
   const s = data.settings;
   const [form, setForm] = useState({ ...s });
   const [logoUri, setLogoUri] = useState<string | null>(null);
+  const [logoMime, setLogoMime] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const [myBranchId, setMyBranchId] = useState(user?.branchId || '');
+  const [savingBranch, setSavingBranch] = useState(false);
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [newPw2, setNewPw2] = useState('');
+  const [busyPw, setBusyPw] = useState(false);
 
   const fp = (k: string, v: any) => setForm((f) => ({ ...f, [k]: v }));
 
   const pickLogo = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6 });
-    if (!res.canceled && res.assets[0]) setLogoUri(res.assets[0].uri);
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6 });
+      if (!res.canceled && res.assets[0]) {
+        setLogoUri(res.assets[0].uri);
+        setLogoMime(res.assets[0].mimeType);
+      }
+    } catch (e) {
+      catchErr(e, 'Could not open the photo library');
+    }
   };
 
   const save = async () => {
@@ -26,7 +40,7 @@ export default function SettingsScreen() {
     try {
       let next: typeof form = { ...form };
       if (logoUri) {
-        const url = await api.uploadImage(logoUri, 'logo.jpg', 'logo');
+        const url = await api.uploadImage(logoUri, 'logo.jpg', 'logo', logoMime);
         next = { ...next, logoUrl: url };
       }
       await saveSettings({ ...next, taxRate: Number(form.taxRate) || 0, lowStockThreshold: Number(form.lowStockThreshold) || 0 });
@@ -35,6 +49,36 @@ export default function SettingsScreen() {
       catchErr(e, 'Could not save settings');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const assignMyBranch = async () => {
+    if (!user) return;
+    setSavingBranch(true);
+    try {
+      await saveUser({ ...user, branchId: myBranchId || null } as any);
+      notify(`Branch changed to ${data.branches.find((b) => b.id === myBranchId)?.name || 'none'}.`);
+    } catch (e) {
+      catchErr(e, 'Could not update your branch');
+    } finally {
+      setSavingBranch(false);
+    }
+  };
+
+  const changePw = async () => {
+    if (!user) return;
+    if (newPw.length < 4) { toast('New password must be at least 4 characters'); return; }
+    if (newPw !== newPw2) { toast('New passwords do not match'); return; }
+    setBusyPw(true);
+    try {
+      await api.login(user.username, curPw);
+      await saveUser({ ...user } as User, newPw);
+      setCurPw(''); setNewPw(''); setNewPw2('');
+      notify('Password updated. Use the new password at next sign-in.');
+    } catch (e) {
+      catchErr(e, 'Could not change password');
+    } finally {
+      setBusyPw(false);
     }
   };
 
@@ -51,6 +95,35 @@ export default function SettingsScreen() {
           ) : null}
         </Row>
       </Card>
+
+      <SectionTitle title="My branch" />
+      <Card style={{ justifyContent: undefined }}>
+        <Text style={{ color: colors.sub, fontSize: 13, marginBottom: 8 }}>
+          Stock, sales, expenses and credit are recorded against your assigned branch. Admin accounts can use any branch.
+        </Text>
+        <Picker
+          label="Assigned branch"
+          value={myBranchId}
+          options={[{ label: 'No branch', value: '' }, ...data.branches.map((b) => ({ label: b.name, value: b.id }))]}
+          onChange={setMyBranchId}
+        />
+        <Button label="Save my branch" variant="outline" icon="git-branch-outline" onPress={assignMyBranch} loading={savingBranch} />
+      </Card>
+
+      <SectionTitle title="Appearance" />
+      <Card style={{ justifyContent: undefined }}>
+        <Text style={{ color: colors.sub, fontSize: 13, marginBottom: 8 }}>Choose how the app looks on this device.</Text>
+        <Row>
+          {(['light', 'dark'] as const).map((m) => (
+            <Pressable key={m} onPress={() => setThemeMode(m)}
+              style={{ flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center', marginHorizontal: 3, backgroundColor: themeMode === m ? colors.primary : colors.bg, borderWidth: 1, borderColor: themeMode === m ? colors.primary : colors.border }}>
+              <Ionicons name={m === 'light' ? 'sunny-outline' : 'moon-outline'} size={16} color={themeMode === m ? '#fff' : colors.text} />
+              <Text style={{ color: themeMode === m ? '#fff' : colors.text, fontWeight: '700', fontSize: 12, marginTop: 2, textTransform: 'capitalize' }}>{m}</Text>
+            </Pressable>
+          ))}
+        </Row>
+      </Card>
+      <Divider />
 
       <SectionTitle title="Business details" />
       <Card style={{ justifyContent: undefined }}>
@@ -75,6 +148,15 @@ export default function SettingsScreen() {
       </Card>
 
       <Button label={busy ? 'Saving…' : 'Save settings'} onPress={save} loading={busy} icon="checkmark" />
+      <Divider />
+
+      <SectionTitle title="My password" />
+      <Card style={{ justifyContent: undefined }}>
+        <Input label="Current password" value={curPw} onChangeText={setCurPw} secureTextEntry />
+        <Input label="New password" value={newPw} onChangeText={setNewPw} secureTextEntry />
+        <Input label="Confirm new password" value={newPw2} onChangeText={setNewPw2} secureTextEntry />
+        <Button label="Change password" variant="outline" icon="key-outline" onPress={changePw} loading={busyPw} />
+      </Card>
       <Divider />
       <Card>
         <Text style={{ color: colors.sub, fontSize: 13 }}>

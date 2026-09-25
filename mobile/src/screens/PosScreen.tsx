@@ -16,16 +16,23 @@ interface CartLine { productId: string; quantity: number; discount: number; }
 export default function PosScreen() {
   const app = useApp();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { data, getStock, getProduct, completeSale, catchErr, myBranch } = app;
+  const { data, getStock, getProduct, completeSale, catchErr, toast, myBranch } = app;
   const s = data.settings;
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [payment, setPayment] = useState<'cash' | 'mobile' | 'credit'>('cash');
+  const [payment, setPayment] = useState<'cash' | 'mobile_money' | 'bank' | 'credit'>('cash');
   const [amountPaid, setAmountPaid] = useState('');
   const [customerId, setCustomerId] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Sale | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+
+  const PAY_METHODS: { id: 'cash' | 'mobile_money' | 'bank' | 'credit'; label: string }[] = [
+    { id: 'cash', label: 'Cash' },
+    { id: 'mobile_money', label: 'Mobile Money' },
+    { id: 'bank', label: 'Bank' },
+    { id: 'credit', label: 'Credit' },
+  ];
 
   const results = useMemo(() => {
     const active = data.products.filter((p) => p.isActive);
@@ -38,14 +45,16 @@ export default function PosScreen() {
   const addToCart = (productId: string) => {
     const line = cart.find((c) => c.productId === productId);
     const stock = getStock(productId);
-    if (stock <= 0) { catchErr(new Error('Out of stock'), 'Out of stock'); return; }
+    if (stock <= 0) { toast('This product is out of stock'); return; }
+    if (line && line.quantity >= stock) { toast('Cannot add more than available stock'); return; }
     setCart((prev) => line
       ? prev.map((c) => c.productId === productId ? { ...c, quantity: c.quantity + 1 } : c)
       : [...prev, { productId, quantity: 1, discount: 0 }]);
   };
 
   const setQty = (productId: string, qty: number) => {
-    setCart((prev) => prev.map((c) => c.productId === productId ? { ...c, quantity: Math.max(1, qty) } : c));
+    const stock = getStock(productId);
+    setCart((prev) => prev.map((c) => c.productId === productId ? { ...c, quantity: Math.min(Math.max(1, qty), Math.max(1, stock)) } : c));
   };
   const setDisc = (productId: string, d: number) => {
     setCart((prev) => prev.map((c) => c.productId === productId ? { ...c, discount: Math.max(0, Math.min(100, d)) } : c));
@@ -74,18 +83,18 @@ export default function PosScreen() {
 
   const submit = async () => {
     if (cart.length === 0) return;
-    if ((payment === 'cash' || payment === 'mobile') && paidVal < totals.total) {
-      catchErr(new Error('Amount paid is less than total'), 'Amount paid is less than total');
+    if (payment !== 'credit' && paidVal < totals.total) {
+      toast('Amount paid is less than the total');
       setPayOpen(true);
       return;
     }
-    if (payment === 'credit' && !customerId) { catchErr(new Error('Select a customer for credit sale'), 'Select a customer'); setPayOpen(true); return; }
+    if (payment === 'credit' && !customerId) { toast('Select a customer for a credit sale'); setPayOpen(true); return; }
     setBusy(true);
     try {
       const sale = await completeSale({
         items: cart.map((c) => ({ productId: c.productId, quantity: c.quantity, discount: c.discount })),
         paymentMethod: payment,
-        amountPaid: payment === 'credit' ? paidVal : totals.total,
+        amountPaid: payment === 'credit' ? paidVal : (paidVal > 0 ? paidVal : totals.total),
         customerId: payment === 'credit' ? customerId : undefined,
       });
       setCart([]);
@@ -197,10 +206,10 @@ export default function PosScreen() {
           <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 40 }}>
             <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginBottom: 16 }}>Payment</Text>
             <Row style={{ marginBottom: 12 }}>
-              {(['cash', 'mobile', 'credit'] as const).map((m) => (
-                <Pressable key={m} onPress={() => setPayment(m)}
-                  style={{ flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center', marginHorizontal: 3, backgroundColor: payment === m ? colors.primary : colors.bg, }}>
-                  <Text style={{ color: payment === m ? '#fff' : colors.text, fontWeight: '700', textTransform: 'capitalize' }}>{m}</Text>
+              {PAY_METHODS.map((m) => (
+                <Pressable key={m.id} onPress={() => { setPayment(m.id); if (m.id === 'credit') setAmountPaid(''); else if (!amountPaid) setAmountPaid(String(totals.total)); }}
+                  style={{ flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center', marginHorizontal: 3, backgroundColor: payment === m.id ? colors.primary : colors.bg, }}>
+                  <Text style={{ color: payment === m.id ? '#fff' : colors.text, fontWeight: '700', fontSize: 11, textAlign: 'center' }}>{m.label}</Text>
                 </Pressable>
               ))}
             </Row>

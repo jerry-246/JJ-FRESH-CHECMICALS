@@ -6,19 +6,19 @@ import { Screen, Card, Row, Input, Button, Sheet, SectionTitle, Empty } from '..
 import { uid } from '../lib/api';
 
 export default function CategoriesScreen() {
-  const { data, saveCategory, catchErr } = useApp();
+  const { data, saveCategory, catchErr, toast } = useApp();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<{ name: string; description: string }>({ name: '', description: '' });
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
-    if (!form.name.trim()) { catchErr(new Error('Name required'), 'Name required'); return; }
+    if (!form.name.trim()) { toast('Category name is required'); return; }
     setBusy(true);
     try {
       await saveCategory({
         id: editing || uid('cat'), name: form.name.trim(), description: form.description.trim(),
-        isActive: true,
+        isActive: editing ? (data.categories.find((c) => c.id === editing)?.isActive ?? true) : true,
       });
       setOpen(false);
       setForm({ name: '', description: '' });

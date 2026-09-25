@@ -7,7 +7,7 @@ import { Screen, Card, Row, Input, Button, Sheet, SectionTitle, Badge, Empty, Pi
 import { formatDateTime } from '../lib/format';
 
 export default function TransfersScreen() {
-  const { data, createTransfer, completeTransfer, myBranch, getBranch, getProduct, catchErr } = useApp();
+  const { data, createTransfer, completeTransfer, myBranch, getBranch, getProduct, catchErr, toast } = useApp();
   const [open, setOpen] = useState(false);
   const [toBranch, setToBranch] = useState('');
   const [productId, setProductId] = useState('');
@@ -25,14 +25,22 @@ export default function TransfersScreen() {
   const productOptions = data.products.filter((p) => p.isActive).map((p) => ({ label: p.name, value: p.id }));
 
   const addLine = () => {
-    if (!productId) return;
-    setLines((prev) => [...prev, { productId, quantity: Number(qty) || 1 }]);
+    addProduct(productId, Number(qty) || 1);
+  };
+
+  const addProduct = (pid: string, quantity: number) => {
+    if (!pid) return;
+    setLines((prev) => {
+      const ex = prev.find((l) => l.productId === pid);
+      if (ex) return prev.map((l) => l.productId === pid ? { ...l, quantity: l.quantity + quantity } : l);
+      return [...prev, { productId: pid, quantity }];
+    });
     setProductId(''); setQty('');
   };
 
   const submit = async () => {
-    if (!toBranch) { catchErr(new Error('Choose destination branch'), 'Choose branch'); return; }
-    if (lines.length === 0) { catchErr(new Error('Add items to transfer'), 'Add items'); return; }
+    if (!toBranch) { toast('Choose a destination branch'); return; }
+    if (lines.length === 0) { toast('Pick at least one product'); return; }
     setBusy(true);
     try {
       await createTransfer(toBranch, lines, notes);
@@ -99,6 +107,10 @@ export default function TransfersScreen() {
       <Sheet visible={open} title="New transfer" onClose={() => setOpen(false)}>
         <Text style={{ color: colors.sub, marginBottom: 8 }}>From: {myBranch?.name || '—'}</Text>
         <Picker label="Destination branch" value={toBranch} options={[{ label: 'Select branch…', value: '' }, ...branchOptions]} onChange={setToBranch} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, marginBottom: 2 }}>
+          <Text style={{ fontWeight: '700', color: colors.text }}>Items ({lines.length})</Text>
+          <Text style={{ color: colors.sub, fontSize: 12 }}>Picking a product below adds it.</Text>
+        </View>
         {lines.map((l, i) => {
           const p = getProduct(l.productId);
           return (
@@ -111,10 +123,10 @@ export default function TransfersScreen() {
             </Row>
           );
         })}
-        <Picker label="Product" value={productId} options={[{ label: 'Select product…', value: '' }, ...productOptions]} onChange={setProductId} />
+        <Picker label="Product" value={productId} options={[{ label: 'Select product…', value: '' }, ...productOptions]} onChange={(v) => { if (v) { addProduct(v, Number(qty) || 1); } else { setProductId(''); } }} />
         <Row>
-          <View style={{ flex: 1, marginRight: 8 }}><Input label="Quantity" keyboardType="numeric" value={qty} onChangeText={setQty} /></View>
-          <View style={{ flex: 1, justifyContent: 'flex-end' }}><Button label="Add" variant="subtle" onPress={addLine} /></View>
+          <View style={{ flex: 1, marginRight: 8 }}><Input label="Quantity" keyboardType="numeric" value={qty} onChangeText={setQty} placeholder="1" /></View>
+          <View style={{ flex: 1, justifyContent: 'flex-end' }}><Button label="Add" variant="subtle" onPress={addLine} disabled={!productId} /></View>
         </Row>
         <Input label="Notes" value={notes} onChangeText={setNotes} multiline />
         <Button label="Send transfer" onPress={submit} loading={busy} icon="paper-plane" />

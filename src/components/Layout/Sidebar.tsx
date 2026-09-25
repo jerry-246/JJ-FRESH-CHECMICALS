@@ -19,6 +19,8 @@ import {
   CreditCard,
   Wallet,
   CheckCircle,
+  Zap,
+  HandCoins,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
@@ -39,6 +41,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={20} /> },
   { id: 'pos', label: 'Point of Sale', icon: <ShoppingCart size={20} /> },
+  { id: 'quick-sales', label: 'Quick Sale Buttons', icon: <Zap size={20} />, adminOnly: true },
   { id: 'products', label: 'Products', icon: <Package size={20} /> },
   { id: 'categories', label: 'Categories', icon: <FolderTree size={20} /> },
   { id: 'suppliers', label: 'Suppliers', icon: <Truck size={20} /> },
@@ -51,6 +54,7 @@ const navItems: NavItem[] = [
   { id: 'sales', label: 'Sales History', icon: <BarChart3 size={20} /> },
   { id: 'expenses', label: 'Expenses', icon: <Receipt size={20} /> },
   { id: 'credits', label: 'Credit Sales', icon: <CreditCard size={20} />, adminOnly: true },
+  { id: 'cash-credits', label: 'Cash Credits', icon: <HandCoins size={20} />, adminOnly: true },
   { id: 'reports', label: 'Reports', icon: <BarChart3 size={20} />, adminOnly: true },
   { id: 'notifications', label: 'Notifications', icon: <Bell size={20} /> },
   { id: 'users', label: 'Users', icon: <UserCircle size={20} />, adminOnly: true },
@@ -64,7 +68,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { currentUser, logout, getUnreadNotificationCount, settings } = useStore();
+  const { currentUser, logout, getUnreadNotificationCount } = useStore();
   const isAdmin = currentUser?.role === 'admin';
   const unreadCount = getUnreadNotificationCount();
 
@@ -96,21 +100,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="p-4 border-b border-slate-700">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              {settings.logoUrl ? (
-                <img
-                  src={settings.logoUrl}
-                  alt="Company logo"
-                  className="w-10 h-10 rounded-lg object-contain bg-white p-1"
-                />
-              ) : (
-                <div className="w-10 h-10 bg-emerald-500 rounded-lg flex items-center justify-center">
-                  <ShoppingCart size={24} />
-                </div>
-              )}
+              <div className="w-10 h-10 bg-emerald-500 rounded-lg flex items-center justify-center">
+                <ShoppingCart size={24} />
+              </div>
               <div>
-                <h1 className="font-bold text-lg">
-                  {settings.businessName || 'JJ Fresh'}
-                </h1>
+                <h1 className="font-bold text-lg">JJ Fresh</h1>
                 <p className="text-xs text-slate-400">Chemicals POS</p>
               </div>
             </div>

@@ -1,18 +1,5 @@
 @import "tailwindcss";
 
-/* Tailwind v4: tie dark: styles to the .dark class instead of OS preference,
-   so the in-app dark mode toggle actually works. */
-@custom-variant dark (&:where(.dark, .dark *));
-
-/* Modal safety: any card inside a fullscreen overlay must never exceed the
-   viewport or hide its action buttons. Applies to every modal in the app. */
-.fixed.inset-0 > [class*="bg-white"],
-.fixed.inset-0 > [class*="bg-slate-800"] {
-  max-height: 90vh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 html {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;

@@ -13,12 +13,14 @@ import {
   Printer,
   Check,
   QrCode,
+  AlertTriangle,
+  Zap,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency, generateInvoiceNumber } from '../../data/seedData';
-import { Product, PaymentMethod } from '../../types';
-import { QuantityInput } from './QuantityInput';
+import { Product, PaymentMethod, QuickSaleButton } from '../../types';
 import { printReceipt } from '../../utils/printReceipt';
+import { QuantityInput } from './QuantityInput';
 
 interface CartItem {
   product: Product;
@@ -36,6 +38,8 @@ export const PointOfSale: React.FC = () => {
     createSale,
     addAuditLog,
     addCreditSale,
+    quickSaleButtons,
+    executeQuickSale,
     settings,
   } = useStore();
 
@@ -59,7 +63,73 @@ export const PointOfSale: React.FC = () => {
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [lastSale, setLastSale] = useState<any>(null);
   const [barcodeInput, setBarcodeInput] = useState('');
+  const [checkoutError, setCheckoutError] = useState('');
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [toast, setToast] = useState<{ ok: boolean; message: string } | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Quick sale buttons visible at the active branch
+  const visibleQuickButtons = quickSaleButtons.filter(
+    (qb) => qb.isActive && (qb.branchScope === 'all' || qb.branchScope === activeBranchId)
+  );
+
+  const QUICK_COLORS: Record<string, string> = {
+    emerald: 'bg-emerald-500 hover:bg-emerald-600 active:scale-95',
+    blue: 'bg-blue-500 hover:bg-blue-600 active:scale-95',
+    orange: 'bg-orange-500 hover:bg-orange-600 active:scale-95',
+    purple: 'bg-purple-500 hover:bg-purple-600 active:scale-95',
+    red: 'bg-red-500 hover:bg-red-600 active:scale-95',
+    cyan: 'bg-cyan-500 hover:bg-cyan-600 active:scale-95',
+  };
+
+  // Print the receipt for the sale currently shown in the receipt modal
+  const handlePrintLastSale = () => {
+    if (!lastSale) return;
+    const branch = branches.find((b) => b.id === lastSale.branchId);
+    const customer = lastSale.customerId
+      ? customers.find((c) => c.id === lastSale.customerId)
+      : undefined;
+
+    printReceipt({
+      businessName: settings.businessName,
+      businessAddress: settings.businessAddress,
+      businessPhone: settings.businessPhone,
+      branchName: branch?.name,
+      invoiceNumber: lastSale.invoiceNumber,
+      dateTime: new Date(lastSale.createdAt).toLocaleString(),
+      cashierName: currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : undefined,
+      customerName: customer?.name || 'Walk-in Customer',
+      customerPhone: customer?.phone && customer.phone !== 'N/A' ? customer.phone : undefined,
+      paymentMethod: lastSale.paymentMethod,
+      items: lastSale.items.map((item: any) => {
+        const product = products.find((p) => p.id === item.productId);
+        return {
+          name: product?.name || 'Unknown item',
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          total: item.total,
+        };
+      }),
+      subtotal: lastSale.subtotal,
+      discount: lastSale.totalDiscount,
+      vat: lastSale.totalVat,
+      total: lastSale.totalAmount,
+      amountPaid: lastSale.amountPaid,
+      balance: lastSale.balance,
+      footer: settings.receiptFooter,
+    });
+  };
+
+  const handleQuickSale = (qb: QuickSaleButton) => {
+    const result = executeQuickSale(qb, activeBranchId, currentUser?.id || '');
+    setToast({ ok: result.ok, message: result.ok ? `${result.message} (${formatCurrency(result.sale!.totalAmount)})` : result.message });
+    if (result.sale) {
+      // Show the receipt for the quick sale too, so it can be printed
+      setLastSale(result.sale);
+      setShowReceiptModal(true);
+    }
+    window.setTimeout(() => setToast(null), 3500);
+  };
 
   const getStock = (productId: string) => {
     const stock = branchStocks.find(
@@ -78,23 +148,23 @@ export const PointOfSale: React.FC = () => {
     return matchesSearch && stock > 0;
   });
 
-  const cartTotal = cart.reduce((sum, item) => {
-    const itemTotal = item.product.sellingPrice * item.quantity - item.discount;
-    const vatAmount = (itemTotal * settings.taxRate) / 100;
-    return sum + itemTotal + vatAmount;
-  }, 0);
-
-  const cartSubtotal = cart.reduce(
-    (sum, item) => sum + item.product.sellingPrice * item.quantity,
-    0
+  // UGX is a zero-decimal currency — round every money value to whole shillings.
+  // This also kills floating-point dust (e.g. 14160.00000002) that was keeping
+  // the "Complete Sale" button disabled when the user typed the exact amount.
+  const cartSubtotal = Math.round(
+    cart.reduce((sum, item) => sum + item.product.sellingPrice * item.quantity, 0)
   );
 
-  const cartDiscount = cart.reduce((sum, item) => sum + item.discount, 0);
+  const cartDiscount = Math.round(cart.reduce((sum, item) => sum + item.discount, 0));
 
-  const cartVat = cart.reduce((sum, item) => {
-    const itemTotal = item.product.sellingPrice * item.quantity - item.discount;
-    return sum + (itemTotal * settings.taxRate) / 100;
-  }, 0);
+  const cartVat = Math.round(
+    cart.reduce((sum, item) => {
+      const itemTotal = item.product.sellingPrice * item.quantity - item.discount;
+      return sum + (itemTotal * item.product.vatPercent) / 100;
+    }, 0)
+  );
+
+  const cartTotal = cartSubtotal - cartDiscount + cartVat;
 
   const addToCart = (product: Product) => {
     const stock = getStock(product.id);
@@ -161,90 +231,128 @@ export const PointOfSale: React.FC = () => {
   };
 
   const handlePayment = () => {
-    if (cart.length === 0) return;
+    setCheckoutError('');
 
-    // Validate credit sale requires a customer
-    if (paymentMethod === 'credit' && amountPaid < cartTotal && !selectedCustomer) {
-      alert('Credit sales require a customer to be selected. Please choose a customer.');
+    if (cart.length === 0) {
+      setCheckoutError('Your cart is empty. Add products before checking out.');
       return;
     }
 
-    const saleId = `sale-${Date.now()}`;
-    const saleBranch = branches.find((b) => b.id === activeBranchId);
-    const sale = {
-      id: saleId,
-      invoiceNumber: generateInvoiceNumber(activeBranchId, saleBranch?.name),
-      branchId: activeBranchId,
-      customerId: selectedCustomer || undefined,
-      userId: currentUser?.id || '',
-      items: cart.map((item) => {
-        const itemTotal = item.product.sellingPrice * item.quantity - item.discount;
-        const vatAmount = (itemTotal * settings.taxRate) / 100;
-        return {
-          id: `si-${Date.now()}-${item.product.id}`,
-          productId: item.product.id,
-          quantity: item.quantity,
-          unitPrice: item.product.sellingPrice,
-          discount: item.discount,
-          vatAmount,
-          total: itemTotal + vatAmount,
-        };
-      }),
-      subtotal: cartSubtotal,
-      totalDiscount: cartDiscount,
-      totalVat: cartVat,
-      totalAmount: cartTotal,
-      amountPaid,
-      // For credit sales, balance is negative (amount owed)
-      balance: amountPaid - cartTotal,
-      paymentMethod,
-      profit: cart.reduce((sum, item) => {
-        return (
-          sum +
-          (item.product.sellingPrice - item.product.buyingPrice) * item.quantity -
-          item.discount
-        );
-      }, 0),
-      createdAt: new Date().toISOString(),
-      isReturned: false,
-    };
+    // Guard against bad amount input (NaN from cleared field etc.)
+    const paid = Number.isFinite(amountPaid) ? Math.max(0, Math.round(amountPaid)) : 0;
 
-    createSale(sale);
-
-    // If this is a credit sale with an outstanding balance, create a credit record
-    if (paymentMethod === 'credit' && amountPaid < cartTotal && selectedCustomer) {
-      const outstandingBalance = cartTotal - amountPaid;
-      addCreditSale({
-        id: `credit-${Date.now()}`,
-        saleId: saleId,
-        customerId: selectedCustomer,
-        branchId: activeBranchId,
-        totalAmount: cartTotal,
-        amountPaid: amountPaid,
-        balance: outstandingBalance,
-        status: (amountPaid > 0 ? 'partial' : 'pending') as 'pending' | 'partial' | 'paid',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
+    // Non-credit payments must cover the full total
+    if (paymentMethod !== 'credit' && paid < cartTotal) {
+      setCheckoutError(
+        `Amount paid (${formatCurrency(paid)}) is less than the total (${formatCurrency(cartTotal)}). Enter the full amount or choose Credit.`
+      );
+      return;
     }
 
-    addAuditLog({
-      id: `log-${Date.now()}`,
-      action: 'sale_created',
-      module: 'sales',
-      description: `Sale ${sale.invoiceNumber} created for ${formatCurrency(sale.totalAmount)}${paymentMethod === 'credit' && amountPaid < cartTotal ? ` (CREDIT - Outstanding: ${formatCurrency(cartTotal - amountPaid)})` : ''}`,
-      userId: currentUser?.id || '',
-      branchId: activeBranchId,
-      createdAt: new Date().toISOString(),
-      metadata: { saleId: sale.id, amount: sale.totalAmount },
-    });
+    // Credit sales require a customer so the debt can be tracked
+    if (paymentMethod === 'credit' && paid < cartTotal && !selectedCustomer) {
+      setCheckoutError('Credit sales require a customer. Select a customer above, or add one from the Customers page.');
+      return;
+    }
 
-    setLastSale(sale);
-    setShowPaymentModal(false);
-    setShowReceiptModal(true);
-    setCart([]);
-    setAmountPaid(0);
-    setSelectedCustomer('');
+    // Validate stock availability at checkout (prevents overselling)
+    for (const item of cart) {
+      const available = getStock(item.product.id);
+      if (item.quantity > available) {
+        setCheckoutError(
+          `Not enough stock for ${item.product.name}. Requested ${item.quantity}, only ${available} available at this branch.`
+        );
+        return;
+      }
+    }
+
+    setIsProcessing(true);
+
+    try {
+      const saleId = `sale-${Date.now()}`;
+      const sale = {
+        id: saleId,
+        invoiceNumber: generateInvoiceNumber(activeBranchId),
+        branchId: activeBranchId,
+        customerId: selectedCustomer || undefined,
+        userId: currentUser?.id || '',
+        items: cart.map((item) => {
+          const itemTotal = item.product.sellingPrice * item.quantity - item.discount;
+          const vatAmount = (itemTotal * item.product.vatPercent) / 100;
+          return {
+            id: `si-${Date.now()}-${item.product.id}`,
+            productId: item.product.id,
+            quantity: item.quantity,
+            unitPrice: item.product.sellingPrice,
+            discount: item.discount,
+            vatAmount: Math.round(vatAmount),
+            total: Math.round(itemTotal + vatAmount),
+          };
+        }),
+        subtotal: cartSubtotal,
+        totalDiscount: cartDiscount,
+        totalVat: cartVat,
+        totalAmount: cartTotal,
+        amountPaid: paid,
+        // For credit sales, balance is negative (amount owed)
+        balance: paid - cartTotal,
+        paymentMethod,
+        profit: Math.round(
+          cart.reduce((sum, item) => {
+            return (
+              sum +
+              (item.product.sellingPrice - item.product.buyingPrice) * item.quantity -
+              item.discount
+            );
+          }, 0)
+        ),
+        createdAt: new Date().toISOString(),
+        isReturned: false,
+      };
+
+      createSale(sale);
+
+      // If this is a credit sale with an outstanding balance, create a credit record
+      if (paymentMethod === 'credit' && paid < cartTotal && selectedCustomer) {
+        const outstandingBalance = cartTotal - paid;
+        addCreditSale({
+          id: `credit-${Date.now()}`,
+          saleId: saleId,
+          customerId: selectedCustomer,
+          branchId: activeBranchId,
+          totalAmount: cartTotal,
+          amountPaid: paid,
+          balance: outstandingBalance,
+          status: (paid > 0 ? 'partial' : 'pending') as 'pending' | 'partial' | 'paid',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      }
+
+      addAuditLog({
+        id: `log-${Date.now()}`,
+        action: 'sale_created',
+        module: 'sales',
+        description: `Sale ${sale.invoiceNumber} created for ${formatCurrency(sale.totalAmount)}${paymentMethod === 'credit' && paid < cartTotal ? ` (CREDIT - Outstanding: ${formatCurrency(cartTotal - paid)})` : ''}`,
+        userId: currentUser?.id || '',
+        branchId: activeBranchId,
+        createdAt: new Date().toISOString(),
+        metadata: { saleId: sale.id, amount: sale.totalAmount },
+      });
+
+      setLastSale(sale);
+      setShowPaymentModal(false);
+      setShowReceiptModal(true);
+      setCart([]);
+      setAmountPaid(0);
+      setSelectedCustomer('');
+      setPaymentMethod('cash');
+    } catch (err) {
+      console.error('Checkout failed:', err);
+      setCheckoutError('Checkout failed unexpectedly. Please try again.');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleQuickAmount = (amount: number) => {
@@ -321,6 +429,34 @@ export const PointOfSale: React.FC = () => {
           </div>
         )}
 
+        {/* Quick Sale Buttons — one tap = instant sale (stock deducted + history logged) */}
+        {visibleQuickButtons.length > 0 && (
+          <div className="bg-white dark:bg-slate-800 rounded-xl p-3 shadow-sm border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center justify-between mb-2 px-1">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
+                <Zap size={13} className="text-amber-500" />
+                Quick Sale — instant checkout
+              </p>
+              {isAdmin && (
+                <span className="text-[10px] text-slate-400">Manage in Quick Sale Buttons</span>
+              )}
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {visibleQuickButtons.map((qb) => (
+                <button
+                  key={qb.id}
+                  onClick={() => handleQuickSale(qb)}
+                  className={`${QUICK_COLORS[qb.color] || QUICK_COLORS.emerald} text-white rounded-xl px-4 py-2.5 text-sm font-semibold whitespace-nowrap shadow-sm transition-all flex items-center gap-1.5`}
+                  title={`Instantly sell: ${qb.items.map((i) => `${products.find((p) => p.id === i.productId)?.name || ''} × ${i.quantity}`).join(', ')}`}
+                >
+                  <Zap size={14} />
+                  {qb.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Products Grid */}
         <div className="flex-1 overflow-y-auto bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-3">
@@ -332,19 +468,11 @@ export const PointOfSale: React.FC = () => {
                   onClick={() => addToCart(product)}
                   className="p-3 bg-slate-50 dark:bg-slate-700/50 rounded-lg border border-slate-200 dark:border-slate-600 hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-all text-left group"
                 >
-                  <div className="w-12 h-12 bg-slate-200 dark:bg-slate-600 rounded-lg flex items-center justify-center mb-2 group-hover:bg-emerald-100 dark:group-hover:bg-emerald-800/30 overflow-hidden">
-                    {product.imageUrl ? (
-                      <img
-                        src={product.imageUrl}
-                        alt={product.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <ShoppingCart
-                        size={20}
-                        className="text-slate-400 group-hover:text-emerald-500"
-                      />
-                    )}
+                  <div className="w-12 h-12 bg-slate-200 dark:bg-slate-600 rounded-lg flex items-center justify-center mb-2 group-hover:bg-emerald-100 dark:group-hover:bg-emerald-800/30">
+                    <ShoppingCart
+                      size={20}
+                      className="text-slate-400 group-hover:text-emerald-500"
+                    />
                   </div>
                   <p className="font-medium text-slate-800 dark:text-white text-sm truncate">
                     {product.name}
@@ -484,7 +612,7 @@ export const PointOfSale: React.FC = () => {
             )}
             {cartVat > 0 && (
               <div className="flex justify-between text-sm">
-                <span className="text-slate-500">VAT ({settings.taxRate}%)</span>
+                <span className="text-slate-500">VAT (18%)</span>
                 <span className="text-slate-800 dark:text-white">
                   {formatCurrency(cartVat)}
                 </span>
@@ -501,6 +629,8 @@ export const PointOfSale: React.FC = () => {
           <button
             onClick={() => {
               if (cart.length > 0) {
+                setCheckoutError('');
+                setPaymentMethod('cash');
                 setAmountPaid(cartTotal);
                 setShowPaymentModal(true);
               }
@@ -516,15 +646,18 @@ export const PointOfSale: React.FC = () => {
 
       {/* Payment Modal */}
       {showPaymentModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-md">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-md max-h-[92vh] overflow-y-auto my-auto">
             <div className="p-6 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center justify-between">
                 <h3 className="text-xl font-semibold text-slate-800 dark:text-white">
                   Payment
                 </h3>
                 <button
-                  onClick={() => setShowPaymentModal(false)}
+                  onClick={() => {
+                    setShowPaymentModal(false);
+                    setCheckoutError('');
+                  }}
                   className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg"
                 >
                   <X size={20} className="text-slate-400" />
@@ -532,6 +665,14 @@ export const PointOfSale: React.FC = () => {
               </div>
             </div>
             <div className="p-6">
+              {/* Checkout Error Banner */}
+              {checkoutError && (
+                <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-2 text-red-600 dark:text-red-400">
+                  <AlertTriangle size={18} className="flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">{checkoutError}</span>
+                </div>
+              )}
+
               {/* Total Display */}
               <div className="text-center mb-6">
                 <p className="text-slate-500 mb-1">Amount Due</p>
@@ -622,56 +763,69 @@ export const PointOfSale: React.FC = () => {
               </button>
 
               {/* Balance Display */}
-              {amountPaid > 0 && (
-                <div
-                  className={`p-4 rounded-xl text-center mb-4 ${
-                    amountPaid >= cartTotal
-                      ? 'bg-emerald-50 dark:bg-emerald-900/20'
-                      : 'bg-red-50 dark:bg-red-900/20'
-                  }`}
-                >
-                  <p
-                    className={`text-sm ${
-                      amountPaid >= cartTotal
-                        ? 'text-emerald-600'
-                        : 'text-red-600'
+              {(() => {
+                const paid = Number.isFinite(amountPaid) ? amountPaid : 0;
+                if (paid <= 0) return null;
+                const settled = paid >= cartTotal;
+                return (
+                  <div
+                    className={`p-4 rounded-xl text-center mb-4 ${
+                      settled
+                        ? 'bg-emerald-50 dark:bg-emerald-900/20'
+                        : 'bg-red-50 dark:bg-red-900/20'
                     }`}
                   >
-                    {amountPaid >= cartTotal ? 'Change' : 'Remaining'}
-                  </p>
-                  <p
-                    className={`text-2xl font-bold ${
-                      amountPaid >= cartTotal
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-red-600 dark:text-red-400'
-                    }`}
-                  >
-                    {formatCurrency(Math.abs(amountPaid - cartTotal))}
-                  </p>
-                </div>
-              )}
+                    <p className={`text-sm ${settled ? 'text-emerald-600' : 'text-red-600'}`}>
+                      {settled ? 'Change' : 'Remaining'}
+                    </p>
+                    <p
+                      className={`text-2xl font-bold ${
+                        settled
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-red-600 dark:text-red-400'
+                      }`}
+                    >
+                      {formatCurrency(Math.abs(paid - cartTotal))}
+                    </p>
+                  </div>
+                );
+              })()}
 
               {/* For credit sales, show different label */}
               {paymentMethod === 'credit' && amountPaid < cartTotal && (
                 <div className="mb-3 p-3 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-lg">
-                  <p className="text-sm text-orange-700 dark:text-orange-400 flex items-start gap-2">
-                    <CreditCard size={16} className="mt-0.5 shrink-0" />
-                    <span>
-                      <strong>Credit Sale:</strong> Outstanding balance of{' '}
-                      <strong>{formatCurrency(cartTotal - amountPaid)}</strong> will be added to customer's credit account.
-                    </span>
+                  <p className="text-sm text-orange-700 dark:text-orange-400">
+                    💳 <strong>Credit Sale:</strong> Outstanding balance of{' '}
+                    <strong>{formatCurrency(cartTotal - amountPaid)}</strong> will be added to customer's credit account.
                   </p>
                 </div>
               )}
 
               <button
                 onClick={handlePayment}
-                disabled={cart.length === 0 || (paymentMethod !== 'credit' && amountPaid < cartTotal)}
+                disabled={cart.length === 0 || isProcessing}
                 className="w-full py-3 bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-300 dark:disabled:bg-slate-600 text-white font-semibold rounded-lg transition-colors flex items-center justify-center gap-2"
               >
-                <Check size={20} />
-                {paymentMethod === 'credit' && amountPaid < cartTotal ? 'Complete Credit Sale' : 'Complete Sale'}
+                {isProcessing ? (
+                  <>
+                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    Processing…
+                  </>
+                ) : (
+                  <>
+                    <Check size={20} />
+                    {paymentMethod === 'credit' && amountPaid < cartTotal
+                      ? 'Complete Credit Sale'
+                      : 'Complete Sale'}
+                  </>
+                )}
               </button>
+              {/* Helper hint when amount is insufficient for non-credit payment */}
+              {paymentMethod !== 'credit' && Math.round(amountPaid || 0) < cartTotal && (
+                <p className="mt-2 text-center text-xs text-red-500">
+                  Enter at least {formatCurrency(cartTotal)} or switch to Credit.
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -679,28 +833,16 @@ export const PointOfSale: React.FC = () => {
 
       {/* Receipt Modal */}
       {showReceiptModal && lastSale && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-sm">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl w-full max-w-sm max-h-[92vh] overflow-y-auto my-auto">
             {/* Receipt Content */}
             <div className="p-6" id="receipt">
               <div className="text-center mb-4">
-                {settings.logoUrl && (
-                  <img
-                    src={settings.logoUrl}
-                    alt="Company logo"
-                    className="mx-auto mb-2 h-16 w-auto object-contain"
-                  />
-                )}
-                <h2 className="text-xl font-bold">{settings.businessName || 'JJ Fresh Chemicals'}</h2>
-                {settings.businessAddress && (
-                  <p className="text-xs text-slate-500">{settings.businessAddress}</p>
-                )}
-                {settings.businessPhone && (
-                  <p className="text-xs text-slate-500">{settings.businessPhone}</p>
-                )}
-                {settings.businessEmail && (
-                  <p className="text-xs text-slate-500">{settings.businessEmail}</p>
-                )}
+                <h2 className="text-xl font-bold">JJ Fresh Chemicals</h2>
+                <p className="text-xs text-slate-500">
+                  Plot 45, Kampala Road
+                </p>
+                <p className="text-xs text-slate-500">+256 700 123456</p>
               </div>
 
               <div className="border-t border-dashed border-slate-300 my-4" />
@@ -834,21 +976,15 @@ export const PointOfSale: React.FC = () => {
               </div>
 
               <div className="text-center mt-6 text-xs text-slate-500">
-                {settings.receiptFooter ? (
-                  <p>{settings.receiptFooter}</p>
-                ) : (
-                  <>
-                    <p>Thank you for shopping with us!</p>
-                    <p>Visit us again</p>
-                  </>
-                )}
+                <p>Thank you for shopping with us!</p>
+                <p>Visit us again</p>
               </div>
             </div>
 
             {/* Action Buttons */}
             <div className="p-4 border-t border-slate-200 flex gap-3">
               <button
-                onClick={printReceipt}
+                onClick={() => handlePrintLastSale()}
                 className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center justify-center gap-2 text-sm font-medium transition-colors"
               >
                 <Printer size={16} />
@@ -866,6 +1002,42 @@ export const PointOfSale: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Toast feedback for quick sales */}
+      {toast && (
+        <div
+          className={`fixed top-20 left-1/2 -translate-x-1/2 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white max-w-[90vw] text-center transition-all ${
+            toast.ok ? 'bg-emerald-600' : 'bg-red-600'
+          }`}
+        >
+          {toast.ok ? '✅ ' : '⚠️ '}
+          {toast.message}
+        </div>
+      )}
+
+      {/* Mobile sticky checkout bar — always visible on phones when cart has items */}
+      {cart.length > 0 && !showPaymentModal && !showReceiptModal && (
+        <div className="lg:hidden fixed bottom-[60px] left-0 right-0 z-30 px-3 pb-1">
+          <button
+            onClick={() => {
+              setCheckoutError('');
+              setPaymentMethod('cash');
+              setAmountPaid(cartTotal);
+              setShowPaymentModal(true);
+            }}
+            className="w-full flex items-center justify-between gap-3 px-5 py-3.5 bg-emerald-500 hover:bg-emerald-600 active:scale-[0.99] text-white rounded-2xl shadow-xl shadow-emerald-500/30 transition-all"
+          >
+            <span className="flex items-center gap-2 font-semibold">
+              <ShoppingCart size={20} />
+              Checkout
+              <span className="bg-white/20 rounded-full px-2 py-0.5 text-xs">
+                {cart.length} item{cart.length !== 1 ? 's' : ''}
+              </span>
+            </span>
+            <span className="font-bold text-lg">{formatCurrency(cartTotal)}</span>
+          </button>
         </div>
       )}
     </div>

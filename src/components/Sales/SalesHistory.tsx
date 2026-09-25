@@ -1,10 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Eye, X } from 'lucide-react';
+import { Search, Eye, Printer } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
+import { printReceipt } from '../../utils/printReceipt';
 
 export const SalesHistory: React.FC = () => {
-  const { sales, branches, currentUser, products, getUserById } = useStore();
+  const { sales, branches, currentUser, products, customers, settings, getUserById } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [dateFilter, setDateFilter] = useState('');
   const [branchFilter, setBranchFilter] = useState('all');
@@ -58,6 +59,46 @@ export const SalesHistory: React.FC = () => {
       credit: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
     };
     return colors[method] || '';
+  };
+
+  // Re-print a receipt for any past sale straight from the history
+  const handlePrintReceipt = (sale: any) => {
+    const branch = branches.find((b) => b.id === sale.branchId);
+    const cashier = getUserById(sale.userId);
+    const customer = sale.customerId
+      ? customers.find((c) => c.id === sale.customerId)
+      : undefined;
+
+    printReceipt({
+      businessName: settings.businessName,
+      businessAddress: settings.businessAddress,
+      businessPhone: settings.businessPhone,
+      branchName: branch?.name,
+      invoiceNumber: sale.invoiceNumber,
+      dateTime: new Date(sale.createdAt).toLocaleString(),
+      cashierName: cashier ? `${cashier.firstName} ${cashier.lastName}` : undefined,
+      customerName: customer?.name || 'Walk-in Customer',
+      customerPhone:
+        customer?.phone && customer.phone !== 'N/A' ? customer.phone : undefined,
+      paymentMethod: sale.paymentMethod,
+      items: sale.items.map((item: any) => {
+        const product = products.find((p) => p.id === item.productId);
+        return {
+          name: product?.name || 'Unknown item',
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          total: item.total,
+        };
+      }),
+      subtotal: sale.subtotal,
+      discount: sale.totalDiscount,
+      vat: sale.totalVat,
+      total: sale.totalAmount,
+      amountPaid: sale.amountPaid,
+      balance: sale.balance,
+      footer: settings.receiptFooter,
+      isReprint: true,
+    });
   };
 
   return (
@@ -208,12 +249,22 @@ export const SalesHistory: React.FC = () => {
                       </span>
                     </td>
                     <td className="px-3 md:px-4 py-4 text-right">
-                      <button
-                        onClick={() => setSelectedSale(sale)}
-                        className="p-2 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
-                      >
-                        <Eye size={16} />
-                      </button>
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => setSelectedSale(sale)}
+                          title="View details"
+                          className="p-2 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                        >
+                          <Eye size={16} />
+                        </button>
+                        <button
+                          onClick={() => handlePrintReceipt(sale)}
+                          title="Print receipt"
+                          className="p-2 text-slate-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg"
+                        >
+                          <Printer size={16} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -241,7 +292,7 @@ export const SalesHistory: React.FC = () => {
                   onClick={() => setSelectedSale(null)}
                   className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg"
                 >
-                  <X size={20} className="text-slate-400" />
+                  ✕
                 </button>
               </div>
             </div>
@@ -309,7 +360,30 @@ export const SalesHistory: React.FC = () => {
                     <span>{formatCurrency(selectedSale.balance)}</span>
                   </div>
                 )}
+                {selectedSale.balance < 0 && (
+                  <div className="flex justify-between text-sm font-semibold text-orange-600">
+                    <span>Balance Owed</span>
+                    <span>{formatCurrency(Math.abs(selectedSale.balance))}</span>
+                  </div>
+                )}
               </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="p-4 border-t border-slate-200 dark:border-slate-700 flex gap-3 sticky bottom-0 bg-white dark:bg-slate-800">
+              <button
+                onClick={() => handlePrintReceipt(selectedSale)}
+                className="flex-1 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg flex items-center justify-center gap-2 text-sm font-medium transition-colors"
+              >
+                <Printer size={16} />
+                Print Receipt
+              </button>
+              <button
+                onClick={() => setSelectedSale(null)}
+                className="px-5 py-2.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-medium transition-colors"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>

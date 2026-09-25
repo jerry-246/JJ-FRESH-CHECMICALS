@@ -1,9 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { api, uid, emptySettings, AppData, User, Branch, Product, Category, Supplier, Sale, SaleItem, BranchStock, StockMovement, StockRequest, StockRequestItem, StockTransfer, TransferItem, Customer, CreditSale, Notification, AuditLog, Expense, Capital, Settings } from '../lib/api';
+import { api, uid, emptySettings, AppData, User, Branch, Product, Category, Supplier, Sale, SaleItem, BranchStock, StockMovement, StockRequest, StockRequestItem, StockAddition, StockTransfer, TransferItem, Customer, CreditSale, Notification, AuditLog, Expense, Capital, AccountBalance, Settings } from '../lib/api';
 import { todayISO } from '../lib/format';
+import { setTheme, getThemeMode, ThemeMode } from '../theme';
 
 const SESSION_KEY = 'jj-fresh-session';
+const THEME_KEY = 'jj-fresh-theme';
 
 function emptyData(): AppData {
   return {
@@ -22,7 +24,7 @@ const byId = <T extends { id: string }>(list: T[]) => {
 
 export interface CompleteSaleParams {
   items: { productId: string; quantity: number; discount: number }[];
-  paymentMethod: 'cash' | 'mobile' | 'credit';
+  paymentMethod: 'cash' | 'mobile_money' | 'bank' | 'credit';
   amountPaid: number;
   customerId?: string;
 }
@@ -32,8 +34,11 @@ interface Ctx {
   data: AppData;
   loading: boolean;
   refreshing: boolean;
-  flash: { type: 'success' | 'error'; text: string } | null;
+  offline: boolean;
+  flash: { type: 'success' | 'error' | 'warning'; text: string } | null;
   clearFlash: () => void;
+  notify: (text: string) => void;
+  toast: (text: string, type?: 'success' | 'error' | 'warning') => void;
   catchErr: (e: unknown, msg: string) => void;
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
@@ -49,6 +54,8 @@ interface Ctx {
   todayRevenue: number;
   outstandingCredit: number;
   hasPerm: (module: string) => boolean;
+  themeMode: ThemeMode;
+  setThemeMode: (m: ThemeMode) => void;
   // entity actions
   saveProduct: (p: Product, image?: { uri: string; name: string }) => Promise<void>;
   saveCategory: (c: Category) => Promise<void>;
@@ -78,20 +85,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<AppData>(emptyData());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [flash, setFlash] = useState<Ctx['flash']>(null);
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(getThemeMode());
+
+  useEffect(() => {
+    AsyncStorage.getItem(THEME_KEY).then((saved) => {
+      const m = saved === 'dark' ? 'dark' : saved === 'light' ? 'light' : null;
+      if (m && m !== getThemeMode()) { setTheme(m); setThemeModeState(m); }
+    }).catch(() => {});
+  }, []);
+
+  const setThemeMode = useCallback((m: ThemeMode) => {
+    setTheme(m);
+    setThemeModeState(m);
+    AsyncStorage.setItem(THEME_KEY, m).catch(() => {});
+  }, []);
 
   const dataRef = useRef(data);
   const userRef = useRef(user);
   const loadData = useCallback(async () => {
     const d = await api.loadAll();
+    setOffline(false);
     dataRef.current = d;
     setData(d);
   }, []);
 
   const clearFlash = useCallback(() => setFlash(null), []);
+  const notify = useCallback((text: string) => setFlash({ type: 'success', text }), []);
+  const toast = useCallback((text: string, type: 'success' | 'error' | 'warning' = 'warning') => setFlash({ type, text }), []);
   const catchErr = useCallback((e: unknown, msg: string) => {
-    console.warn(msg, e);
-    setFlash({ type: 'error', text: e instanceof Error ? e.message : msg });
+    const raw = e instanceof Error ? e.message : String(e);
+    if (/fetch|network|internet|connection|timeout|offline|unreachable/i.test(raw)) {
+      setOffline(true);
+      setFlash({ type: 'error', text: "You're offline or the server is unreachable. Please check your connection and try again." });
+      return;
+    }
+    setFlash({ type: 'error', text: raw || msg });
   }, []);
 
   const push = useCallback(<K extends keyof AppData>(key: K, value: AppData[K]) => {
@@ -157,7 +187,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
-    try { await loadData(); } finally { setRefreshing(false); }
+    try {
+      await loadData();
+    } catch {
+      setOffline(true);
+    } finally {
+      setRefreshing(false);
+    }
   }, [loadData]);
 
   const myBranch = user?.branchId ? data.branches.find((b) => b.id === user.branchId) || null : null;
@@ -173,9 +209,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const productsById = data ? byId(data.products) : {} as Record<string, Product>;
   const lowStock = data.products.filter((p) => p.isActive && getStock(p.id) <= p.minimumStock);
-  const todaySales = data.sales.filter((s) => new Date(s.createdAt).toDateString() === new Date().toDateString());
+  const scopedSales = data.sales.filter((s) => user?.role === 'admin' || !user?.branchId || s.branchId === user.branchId);
+  const todaySales = scopedSales.filter((s) => new Date(s.createdAt).toDateString() === new Date().toDateString());
   const todayRevenue = todaySales.filter((s) => s.paymentMethod !== 'credit').reduce((a, s) => a + s.amountPaid, 0);
-  const outstandingCredit = data.creditSales.filter((c) => c.status === 'outstanding').reduce((a, c) => a + c.balance, 0);
+  const CREDIT_OPEN = ['pending', 'partial', 'outstanding'];
+  const outstandingCredit = data.creditSales.filter((c) => CREDIT_OPEN.includes(c.status) && (user?.role === 'admin' || !user?.branchId || c.branchId === user.branchId)).reduce((a, c) => a + c.balance, 0);
   const hasPerm = useCallback((module: string) => {
     if (userRef.current?.role === 'admin') return true;
     const denied = ['stock', 'stock-approval', 'capital', 'transfers', 'credits', 'reports', 'users', 'audit', 'settings'];
@@ -183,9 +221,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // ---------- ENTITY ACTIONS ----------
-  const saveProduct = useCallback(async (p: Product, image?: { uri: string; name: string }) => {
+  const saveProduct = useCallback(async (p: Product, image?: { uri: string; name: string; mimeType?: string }) => {
     let imageUrl = p.imageUrl;
-    if (image) imageUrl = await api.uploadImage(image.uri, image.name, p.id);
+    if (image) imageUrl = await api.uploadImage(image.uri, image.name, p.id, image.mimeType);
     const final: Product = { ...p, imageUrl };
     const list = dataRef.current.products.filter((x) => x.id !== p.id);
     push('products', [...list, final]);
@@ -219,6 +257,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     push('users', [...list, u]);
     await api.saveUser(u, password);
     saveAudit('create/update', 'users', `Saved user "${u.username}"`);
+    if (u.id === userRef.current?.id) {
+      const next = { ...userRef.current, ...u };
+      userRef.current = next;
+      setUser(next);
+      AsyncStorage.setItem(SESSION_KEY, JSON.stringify(next)).catch(() => {});
+    }
   }, [push, saveAudit]);
 
   const saveSettings = useCallback(async (s: Settings) => {
@@ -227,11 +271,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     saveAudit('update', 'settings', 'Updated business settings');
   }, [push, saveAudit]);
 
+  const requireBranch = (me: User | null): string => {
+    if (!me) throw new Error('You are not signed in. Please sign in again.');
+    if (!me.branchId) {
+      throw new Error('Your account has no branch assigned. Open Settings and assign your branch (or ask the admin to do it in Users) before managing stock, sales, expenses or credit.');
+    }
+    return me.branchId;
+  };
+
   // ---------- POS ----------
   const completeSale = useCallback(async (params: CompleteSaleParams): Promise<Sale> => {
     const me = userRef.current;
     if (!me) throw new Error('Not logged in');
-    const mbr = dataRef.current.branches.find((b) => b.id === me.branchId);
+    const branchId = requireBranch(me);
+    const mbr = dataRef.current.branches.find((b) => b.id === branchId);
     const prefix = (mbr?.name || 'JJ').slice(0, 3).toUpperCase().replace(/[^A-Z]/g, '') || 'JJ';
 
     let subtotal = 0, totalVat = 0, totalDiscount = 0, profit = 0;
@@ -253,11 +306,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     });
     const totalAmount = subtotal + totalVat;
-    const paid = params.paymentMethod === 'credit' ? params.amountPaid : Math.min(totalAmount, params.amountPaid);
-    const balance = totalAmount - paid;
+    const paid = params.paymentMethod === 'credit' ? params.amountPaid : params.amountPaid;
+    const balance = paid - totalAmount;
     const sale: Sale = {
-      id: uid('sale'), invoiceNumber: `${prefix}-${Math.floor(100000 + Math.random() * 900000)}`,
-      branchId: me.branchId!, userId: me.id, items,
+      id: uid('sale'), invoiceNumber: `${prefix}-${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`,
+      branchId, userId: me.id, items,
       subtotal, totalDiscount, totalVat, totalAmount, amountPaid: paid, balance,
       paymentMethod: params.paymentMethod, profit, createdAt: todayISO(),
       isReturned: false, customerId: params.customerId,
@@ -267,37 +320,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // decrement stock + movements + low stock alerts
     for (const item of items) {
       const p = byId(dataRef.current.products)[item.productId];
-      const existing = dataRef.current.branchStocks.find((s) => s.productId === item.productId && s.branchId === me.branchId);
+      const existing = dataRef.current.branchStocks.find((s) => s.productId === item.productId && s.branchId === branchId);
       const prev = existing?.quantity || 0;
       const next = Math.max(0, prev - item.quantity);
-      const stockRow: BranchStock = { id: existing ? existing.id : uid('bst'), productId: item.productId, branchId: me.branchId!, quantity: next, lastUpdated: todayISO() };
-      const mov: StockMovement = { id: uid('smv'), productId: item.productId, branchId: me.branchId!, movementType: 'sale', quantity: item.quantity, previousStock: prev, newStock: next, reason: `Sale ${sale.invoiceNumber}`, userId: me.id, referenceId: sale.id, createdAt: todayISO() };
+      const stockRow: BranchStock = { id: existing ? existing.id : uid('bst'), productId: item.productId, branchId, quantity: next, lastUpdated: todayISO() };
+      const mov: StockMovement = { id: uid('smv'), productId: item.productId, branchId, movementType: 'sale', quantity: item.quantity, previousStock: prev, newStock: next, reason: `Sale ${sale.invoiceNumber}`, userId: me.id, referenceId: sale.id, createdAt: todayISO() };
       const stocks = dataRef.current.branchStocks.filter((s) => s.id !== stockRow.id);
       push('branchStocks', [...stocks, stockRow]);
       push('stockMovements', [mov, ...dataRef.current.stockMovements]);
       api.saveStock(stockRow).catch(() => {});
       api.saveMovement(mov).catch(() => {});
       if (p && next <= p.minimumStock) {
-        saveNotification('low-stock', 'Low stock', `${p.name} in ${mbr?.name || 'this branch'} is now ${next} (min ${p.minimumStock}).`, me.branchId || undefined);
+        saveNotification('low-stock', 'Low stock', `${p.name} in ${mbr?.name || 'this branch'} is now ${next} (min ${p.minimumStock}).`, branchId);
       }
     }
 
-    if (params.paymentMethod === 'credit' && balance > 0 && params.customerId) {
+    if (params.paymentMethod === 'credit' && balance < 0 && params.customerId) {
       const c = byId(dataRef.current.customers)[params.customerId];
+      const owed = -balance;
       if (c) {
-        push('customers', dataRef.current.customers.map((cu) => cu.id === c.id ? { ...cu, creditBalance: cu.creditBalance + balance, totalPurchases: cu.totalPurchases + totalAmount } : cu));
-        api.saveCustomer({ ...c, creditBalance: c.creditBalance + balance, totalPurchases: c.totalPurchases + totalAmount }).catch(() => {});
+        push('customers', dataRef.current.customers.map((cu) => cu.id === c.id ? { ...cu, creditBalance: cu.creditBalance + owed, totalPurchases: cu.totalPurchases + totalAmount } : cu));
+        api.saveCustomer({ ...c, creditBalance: c.creditBalance + owed, totalPurchases: c.totalPurchases + totalAmount }).catch(() => {});
       }
-      const cr: CreditSale = { id: uid('crd'), saleId: sale.id, customerId: params.customerId, branchId: me.branchId!, totalAmount, amountPaid: paid, balance, status: 'outstanding', createdAt: todayISO(), updatedAt: todayISO() };
+      const cr: CreditSale = { id: uid('crd'), saleId: sale.id, customerId: params.customerId, branchId, totalAmount, amountPaid: paid, balance: owed, status: paid > 0 ? 'partial' : 'pending', createdAt: todayISO(), updatedAt: todayISO() };
       push('creditSales', [cr, ...dataRef.current.creditSales]);
       api.saveCredit(cr).catch(() => {});
-      saveNotification('credit', 'Credit sale', `${myBranchName(me)} credit of ${sale.invoiceNumber} for ${c?.name || 'customer'} (${Number(balance).toFixed(0)} due).`, me.branchId || undefined);
+      saveNotification('credit', 'Credit sale', `${myBranchName(me)} credit of ${sale.invoiceNumber} for ${c?.name || 'customer'} (${Number(owed).toFixed(0)} due).`, branchId);
     }
 
     await api.saveSale(sale).catch((e) => catchErr(e, 'Failed to save sale to cloud'));
     saveAudit('create', 'sales', `Completed sale ${sale.invoiceNumber} (${params.paymentMethod}) ${totalAmount}`);
     return sale;
-  }, [push, saveAudit, catchErr, saveNotification]);
+  }, [push, saveAudit, catchErr, saveNotification, requireBranch]);
 
   const myBranchName = (me: User) => dataRef.current.branches.find((b) => b.id === me.branchId)?.name || '';
 
@@ -305,31 +359,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const adjustStock = useCallback(async (productId: string, delta: number, reason: string) => {
     const me = userRef.current;
     if (!me) throw new Error('Not logged in');
-    const mbrName = dataRef.current.branches.find((b) => b.id === me.branchId)?.name || '';
-    const existing = dataRef.current.branchStocks.find((s) => s.productId === productId && s.branchId === me.branchId);
+    const branchId = requireBranch(me);
+    const mbrName = dataRef.current.branches.find((b) => b.id === branchId)?.name || '';
+    const existing = dataRef.current.branchStocks.find((s) => s.productId === productId && s.branchId === branchId);
     const prev = existing?.quantity || 0;
     const next = Math.max(0, prev + delta);
-    const stockRow: BranchStock = { id: existing ? existing.id : uid('bst'), productId, branchId: me.branchId!, quantity: next, lastUpdated: todayISO() };
-    const mov: StockMovement = { id: uid('smv'), productId, branchId: me.branchId!, movementType: delta > 0 ? 'adjustment_in' : 'adjustment_out', quantity: Math.abs(delta), previousStock: prev, newStock: next, reason, userId: me.id, createdAt: todayISO() };
+    const stockRow: BranchStock = { id: existing ? existing.id : uid('bst'), productId, branchId, quantity: next, lastUpdated: todayISO() };
+    const mov: StockMovement = { id: uid('smv'), productId, branchId, movementType: delta > 0 ? 'adjustment_in' : 'adjustment_out', quantity: Math.abs(delta), previousStock: prev, newStock: next, reason, userId: me.id, createdAt: todayISO() };
     const stocks = dataRef.current.branchStocks.filter((s) => s.id !== stockRow.id);
     push('branchStocks', [...stocks, stockRow]);
     push('stockMovements', [mov, ...dataRef.current.stockMovements]);
     await Promise.all([api.saveStock(stockRow), api.saveMovement(mov)]);
     const p = byId(dataRef.current.products)[productId];
-    if (p && next <= p.minimumStock) saveNotification('low-stock', 'Low stock', `${p.name} in ${mbrName} is now ${next} (min ${p.minimumStock}).`, me.branchId || undefined);
+    if (p && next <= p.minimumStock) saveNotification('low-stock', 'Low stock', `${p.name} in ${mbrName} is now ${next} (min ${p.minimumStock}).`, branchId);
     saveAudit('adjust_stock', 'stock', `Adjusted ${p?.name || productId} by ${delta} in ${mbrName} (${reason})`);
-  }, [push, saveAudit, catchErr, saveNotification]);
+  }, [push, saveAudit, catchErr, saveNotification, requireBranch]);
 
   // ---------- TRANSFERS ----------
   const createTransfer = useCallback(async (toBranchId: string, items: TransferItem[], notes: string) => {
     const me = userRef.current;
-    if (!me || !me.branchId) throw new Error('Assign a branch to your account first');
-    const t: StockTransfer = { id: uid('trf'), fromBranchId: me.branchId, toBranchId, status: 'pending', notes, createdBy: me.id, createdAt: todayISO(), items };
+    if (!me) throw new Error('Not logged in');
+    const fromBranchId = requireBranch(me);
+    const t: StockTransfer = { id: uid('trf'), fromBranchId, toBranchId, status: 'pending', notes, createdBy: me.id, createdAt: todayISO(), items };
     push('stockTransfers', [t, ...dataRef.current.stockTransfers]);
     await api.saveTransfer(t);
     saveNotification('transfer', 'New stock transfer', `Transfer ${t.id.slice(-6)} pending to ${getBranch(toBranchId)?.name || toBranchId}.`, toBranchId);
     saveAudit('create', 'transfers', `Created transfer of ${items.length} item(s) to ${getBranch(toBranchId)?.name || toBranchId}`);
-  }, [push, saveAudit, saveNotification, getBranch]);
+  }, [push, saveAudit, saveNotification, getBranch, requireBranch]);
 
   const completeTransfer = useCallback(async (id: string, received: Record<string, number>) => {
     const me = userRef.current;
@@ -363,14 +419,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // ---------- STOCK REQUESTS ----------
   const addStockRequest = useCallback(async (items: { productId: string; quantity: number }[], notes: string) => {
     const me = userRef.current;
-    if (!me || !me.branchId) throw new Error('Assign a branch to your account first');
+    if (!me) throw new Error('Not logged in');
+    const branchId = requireBranch(me);
     const reqItems: StockRequestItem[] = items.map((i) => {
       const p = byId(dataRef.current.products)[i.productId];
       return { productId: i.productId, requestedQuantity: i.quantity, unitCost: p?.buyingPrice || 0, totalCost: (p?.buyingPrice || 0) * i.quantity };
     });
     const req: StockRequest = {
       id: uid('req'), requestNumber: `REQ-${Math.floor(100000 + Math.random() * 900000)}`,
-      branchId: me.branchId, requestedBy: me.id, items: reqItems,
+      branchId, requestedBy: me.id, items: reqItems,
       totalCost: reqItems.reduce((a, i) => a + i.totalCost, 0),
       status: 'pending', notes, createdAt: todayISO(), updatedAt: todayISO(),
     };
@@ -378,7 +435,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await api.saveRequest(req);
     saveNotification('stock-request', 'New stock request', `${req.requestNumber} for ${myBranchName(me)} (${req.items.length} item(s)).`);
     saveAudit('create', 'stock-requests', `Submitted ${req.requestNumber}`);
-  }, [push, saveAudit, saveNotification]);
+  }, [push, saveAudit, saveNotification, requireBranch]);
 
   const approveStockRequest = useCallback(async (id: string, approved: Record<string, number>) => {
     const me = userRef.current;
@@ -387,15 +444,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const items = req.items.map((i) => ({ ...i, approvedQuantity: approved[i.productId] ?? i.requestedQuantity }));
     const updated: StockRequest = { ...req, items, status: 'approved', approvedBy: me?.id, approvedAt: todayISO(), updatedAt: todayISO() };
     push('stockRequests', dataRef.current.stockRequests.map((x) => x.id === id ? updated : x));
+    let totalCost = 0;
     for (const it of items) {
       const qty = it.approvedQuantity || 0;
       if (qty <= 0) continue;
+      totalCost += it.unitCost * qty;
       const row = dataRef.current.branchStocks.find((s) => s.productId === it.productId && s.branchId === req.branchId);
       const nr: BranchStock = { id: row ? row.id : uid('bst'), productId: it.productId, branchId: req.branchId, quantity: (row?.quantity || 0) + qty, lastUpdated: todayISO() };
       push('branchStocks', [...dataRef.current.branchStocks.filter((s) => s.id !== nr.id), nr]);
       api.saveStock(nr).catch(() => {});
     }
-    await api.saveRequest(updated);
+    const addition: StockAddition = { id: uid('add'), requestId: req.id, branchId: req.branchId, addedBy: me?.id || '', items, totalCost, addedAt: todayISO() };
+    push('stockAdditions', [addition, ...dataRef.current.stockAdditions]);
+    await Promise.all([api.saveRequest(updated), api.saveAddition(addition)]);
     saveNotification('stock-request', 'Request approved', `${req.requestNumber} was approved.`, req.branchId);
     saveAudit('approve', 'stock-requests', `Approved ${req.requestNumber}`);
   }, [push, saveAudit, saveNotification]);
@@ -415,11 +476,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const addExpense = useCallback(async (category: string, description: string, amount: number) => {
     const me = userRef.current;
     if (!me) throw new Error('Not logged in');
-    const e: Expense = { id: uid('exp'), branchId: me.branchId!, category, description, amount, date: todayISO(), recordedBy: me.id, createdAt: todayISO() };
+    const branchId = requireBranch(me);
+    const e: Expense = { id: uid('exp'), branchId, category, description, amount, date: todayISO(), recordedBy: me.id, createdAt: todayISO() };
     push('expenses', [e, ...dataRef.current.expenses]);
     await api.saveExpense(e);
     saveAudit('create', 'expenses', `Recorded expense ${category} ${amount}`);
-  }, [push, saveAudit]);
+  }, [push, saveAudit, requireBranch]);
 
   const deleteExpense = useCallback(async (id: string) => {
     push('expenses', dataRef.current.expenses.filter((x) => x.id !== id));
@@ -433,7 +495,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!cr) throw new Error('Credit record not found');
     const newPaid = cr.amountPaid + amount;
     const newBal = Math.max(0, cr.balance - amount);
-    const updated: CreditSale = { ...cr, amountPaid: newPaid, balance: newBal, status: newBal <= 0 ? 'paid' : 'outstanding', updatedAt: todayISO() };
+    const updated: CreditSale = { ...cr, amountPaid: newPaid, balance: newBal, status: newBal <= 0 ? 'paid' : newPaid > 0 ? 'partial' : 'pending', updatedAt: todayISO() };
     push('creditSales', dataRef.current.creditSales.map((x) => x.id === creditId ? updated : x));
     api.saveCredit(updated).catch(() => {});
     const cust = byId(dataRef.current.customers)[cr.customerId];
@@ -448,10 +510,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // ---------- CAPITAL ----------
   const addCapital = useCallback(async (amount: number) => {
     const me = userRef.current;
-    if (!me || !me.branchId) throw new Error('Not logged in');
-    const existing = dataRef.current.capitals.find((c) => c.branchId === me.branchId);
+    if (!me) throw new Error('Not logged in');
+    const branchId = requireBranch(me);
+    const existing = dataRef.current.capitals.find((c) => c.branchId === branchId);
     const updated: Capital = {
-      id: existing ? existing.id : uid('cap'), branchId: me.branchId!,
+      id: existing ? existing.id : uid('cap'), branchId,
       initialCapital: (existing?.initialCapital || 0) + amount,
       additionalCapital: (existing?.additionalCapital || 0) + amount,
       totalCapital: (existing?.totalCapital || 0) + amount,
@@ -459,8 +522,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     push('capitals', [...dataRef.current.capitals.filter((c) => c.id !== updated.id), updated]);
     await api.saveCapital(updated);
+    const acc = dataRef.current.accountBalances.find((b) => b.branchId === branchId);
+    const totalSales = dataRef.current.sales.filter((s) => s.branchId === branchId && s.paymentMethod !== 'credit').reduce((a, s) => a + s.amountPaid, 0);
+    const totalExpenses = dataRef.current.expenses.filter((e) => e.branchId === branchId).reduce((a, e) => a + e.amount, 0);
+    const ab: AccountBalance = {
+      id: acc ? acc.id : uid('bal'), branchId,
+      openingBalance: acc?.openingBalance || 0, totalSales,
+      totalExpenses, totalReceived: acc?.totalReceived || 0,
+      currentBalance: (acc?.openingBalance || 0) + totalSales - totalExpenses + amount,
+      lastUpdated: todayISO(),
+    };
+    push('accountBalances', [...dataRef.current.accountBalances.filter((b) => b.id !== ab.id), ab]);
+    await api.saveAccountBalance(ab);
     saveAudit('add', 'capital', `Added capital ${amount}`);
-  }, [push, saveAudit]);
+  }, [push, saveAudit, requireBranch]);
 
   // ---------- NOTIFICATIONS ----------
   const markAllNotificationsRead = useCallback(async () => {
@@ -469,9 +544,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [push]);
 
   const value: Ctx = {
-    user, data, loading, refreshing, flash, clearFlash, catchErr, login, logout, refresh,
+    user, data, loading, refreshing, offline, flash, clearFlash, notify, toast, catchErr, login, logout, refresh,
     myBranch, getStock, getProduct, getCustomer, getBranch, getUser, lowStock, todaySales, todayRevenue,
-    outstandingCredit, hasPerm,
+    outstandingCredit, hasPerm, themeMode, setThemeMode,
     saveProduct, saveCategory, saveSupplier, saveCustomer, saveUser, saveSettings, completeSale,
     adjustStock, createTransfer, completeTransfer, addStockRequest, approveStockRequest,
     rejectStockRequest, addExpense, deleteExpense, payCredit, addCapital, markAllNotificationsRead,

@@ -6,6 +6,8 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+let dismissed = false;
+
 export const InstallPrompt = () => {
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [isVisible, setIsVisible] = useState(false);
@@ -17,7 +19,7 @@ export const InstallPrompt = () => {
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
     setIsStandalone(standalone);
 
-    const dismissed = localStorage.getItem('jj-fresh-install-dismissed') === 'true';
+    dismissed = false;
 
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
@@ -40,7 +42,7 @@ export const InstallPrompt = () => {
   };
 
   const dismiss = () => {
-    localStorage.setItem('jj-fresh-install-dismissed', 'true');
+    dismissed = true;
     setIsVisible(false);
   };
 

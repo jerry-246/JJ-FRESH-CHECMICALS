@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, RotateCcw } from 'lucide-react';
+import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, RotateCcw, Upload } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { api } from '../../services/api';
 
 export const Settings: React.FC = () => {
   const { settings, updateSettings } = useStore();
@@ -16,7 +17,6 @@ export const Settings: React.FC = () => {
   };
 
   const handleResetData = () => {
-    localStorage.removeItem('jj-fresh-pos-storage');
     window.location.reload();
   };
 
@@ -82,6 +82,31 @@ export const Settings: React.FC = () => {
                   className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
                 />
               </div>
+            </div>
+
+            {/* Logo Upload */}
+            <div className="mb-2">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Business Logo
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const url = await api.uploadProductImage(file, 'logo');
+                    const updated = { ...formData, logoUrl: url };
+                    setFormData(updated);
+                    updateSettings(updated);
+                    setSaved(true);
+                    setTimeout(() => setSaved(false), 2000);
+                  } catch (err) {
+                  }
+                }}
+                className="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
+              />
             </div>
           </div>
         </div>

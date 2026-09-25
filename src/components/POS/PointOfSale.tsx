@@ -348,7 +348,6 @@ export const PointOfSale: React.FC = () => {
       setSelectedCustomer('');
       setPaymentMethod('cash');
     } catch (err) {
-      console.error('Checkout failed:', err);
       setCheckoutError('Checkout failed unexpectedly. Please try again.');
     } finally {
       setIsProcessing(false);

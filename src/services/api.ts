@@ -30,8 +30,7 @@ declare global {
 }
 
 export const clearApiTokens = () => {
-  localStorage.removeItem('jj-fresh-access-token');
-  localStorage.removeItem('jj-fresh-refresh-token');
+  // Supabase auth manages the session; no manual token cleanup needed.
 };
 
 async function sha256Hex(text: string): Promise<string> {
@@ -46,11 +45,8 @@ const guardConfigured = () => {
   if (!isSupabaseConfigured) throw new Error('Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
 };
 
-// ---------- Durable write queue ----------
-// Every write is persisted to localStorage BEFORE sending, so if the network
-// drops the op stays queued and is replayed on the next startup (flushPending).
-
-const PENDING_KEY = 'jj-fresh-pending-ops';
+// ---------- Direct Supabase writes ----------
+const opId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 type PendingOp = {
   id: string;
@@ -61,70 +57,15 @@ type PendingOp = {
   value?: unknown;
 };
 
-const loadPending = (): PendingOp[] => {
-  try {
-    const raw = localStorage.getItem(PENDING_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch (e) {
-    console.warn('Failed to read pending ops:', e);
-    return [];
-  }
-};
-
-const savePending = (ops: PendingOp[]) => {
-  try {
-    localStorage.setItem(PENDING_KEY, JSON.stringify(ops));
-  } catch (e) {
-    console.warn('Failed to persist pending ops:', e);
-  }
-};
-
-const addPending = (...ops: PendingOp[]) => {
-  savePending([...loadPending(), ...ops]);
-};
-
-const removePending = (ids: string[]) => {
-  if (!ids.length) return;
-  savePending(loadPending().filter((op) => !ids.includes(op.id)));
-};
-
-const opId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-const execOp = async (op: PendingOp) => {
-  if (op.mode === 'delete') {
-    const { error } = await supabase.from(op.table).delete().eq(op.column!, op.value);
-    if (error) throw error;
-  } else {
-    const { error } = await supabase.from(op.table).upsert(op.row!);
-    if (error) throw error;
-  }
-};
-
 const runOps = async (ops: PendingOp[]) => {
   guardConfigured();
-  addPending(...ops);
   for (const op of ops) {
-    try {
-      await execOp(op);
-      removePending([op.id]);
-    } catch (e) {
-      console.warn(`Supabase op deferred for retry: ${op.table}`, e);
-      break;
-    }
-  }
-};
-
-/** Replay any writes that failed while the device was offline. Call on startup. */
-export const flushPending = async () => {
-  if (!isSupabaseConfigured) return;
-  const ops = loadPending();
-  for (const op of ops) {
-    try {
-      await execOp(op);
-      removePending([op.id]);
-    } catch (e) {
-      console.warn('Pending op still failing, will retry later:', op.table, e);
-      break;
+    if (op.mode === 'delete') {
+      const { error } = await supabase.from(op.table).delete().eq(op.column!, op.value);
+      if (error) throw error;
+    } else {
+      const { error } = await supabase.from(op.table).upsert(op.row!);
+      if (error) throw error;
     }
   }
 };
@@ -158,7 +99,6 @@ export const clearAllData = async () => {
     const { error } = await supabase.from(table).delete().neq('id', '__none__');
     if (error) throw error;
   }
-  localStorage.removeItem(PENDING_KEY);
 };
 
 /** Upload a product image to Supabase Storage and return its public URL. */
@@ -309,9 +249,8 @@ export async function bootstrap() {
     if (requestItems.length) await supabase.from('stock_request_items').insert(requestItems);
     if (transferItems.length) await supabase.from('transfer_items').insert(transferItems);
 
-    console.log('Supabase seeded with demo data.');
+
   } catch (e) {
-    console.warn('Supabase bootstrap skipped (is the database schema created?):', e);
   }
 }
 
@@ -406,7 +345,6 @@ export const api = {
       const { data, error } = await supabase.from('system_settings').select('*').eq('id', 'settings-1').maybeSingle();
       if (!error && data) return settingsFromDb(data);
     } catch (e) {
-      console.warn('Failed to load settings:', e);
     }
     return seed.defaultSettings;
   },

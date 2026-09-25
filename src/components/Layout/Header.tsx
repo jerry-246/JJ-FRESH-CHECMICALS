@@ -17,10 +17,11 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleDarkMode,
   pageTitle,
 }) => {
-  const { currentUser, branches, getUnreadNotificationCount } = useStore();
+  const { currentUser, branches, getUnreadNotificationCount, notifications, markNotificationRead, markAllNotificationsRead } = useStore();
   const unreadCount = getUnreadNotificationCount();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
+  const [showNotifPanel, setShowNotifPanel] = useState(false);
   const currentBranch = currentUser?.branchId
     ? branches.find((b) => b.id === currentUser.branchId)
     : null;
@@ -63,16 +64,56 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
 
           {/* Notifications */}
-          <button
-            className="relative p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
-          >
-            <Bell size={20} className="text-slate-600 dark:text-slate-300" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs w-5 h-5 flex items-center justify-center rounded-full">
-                {unreadCount > 9 ? '9+' : unreadCount}
-              </span>
+          <div className="relative">
+            <button
+              onClick={() => setShowNotifPanel(!showNotifPanel)}
+              className="relative p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+            >
+              <Bell size={20} className="text-slate-600 dark:text-slate-300" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs w-5 h-5 flex items-center justify-center rounded-full">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </button>
+
+            {showNotifPanel && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowNotifPanel(false)} />
+                <div className="absolute right-0 top-full mt-2 w-80 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-50 overflow-hidden">
+                  <div className="p-3 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                    <span className="text-sm font-semibold text-slate-800 dark:text-white">Notifications</span>
+                    {unreadCount > 0 && (
+                      <button onClick={markAllNotificationsRead} className="text-xs text-emerald-600 hover:text-emerald-700 dark:text-emerald-400">Mark all read</button>
+                    )}
+                  </div>
+                  <div className="max-h-64 overflow-auto">
+                    {notifications.length === 0 && (
+                      <p className="p-4 text-sm text-slate-500 text-center">No notifications</p>
+                    )}
+                    {notifications.slice(0, 10).map((n) => (
+                      <button
+                        key={n.id}
+                        onClick={() => { markNotificationRead(n.id); setShowNotifPanel(false); }}
+                        className={`w-full text-left px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-700/50 border-b border-slate-100 dark:border-slate-700/50 ${!n.isRead ? 'bg-blue-50/50 dark:bg-blue-900/10' : ''}`}
+                      >
+                        <p className={`text-sm ${!n.isRead ? 'font-medium text-slate-800 dark:text-white' : 'text-slate-500'}`}>{n.message}</p>
+                        <p className="text-xs text-slate-400 mt-0.5">{new Date(n.createdAt).toLocaleString()}</p>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="p-2 border-t border-slate-200 dark:border-slate-700">
+                    <button
+                      onClick={() => { setShowNotifPanel(false); if (onNavigate) onNavigate('notifications'); }}
+                      className="w-full text-sm text-center text-emerald-600 hover:text-emerald-700 py-2"
+                    >
+                      View all notifications
+                    </button>
+                  </div>
+                </div>
+              </>
             )}
-          </button>
+          </div>
 
           {/* User Info with Dropdown */}
           <div className="relative pl-2 border-l border-slate-200 dark:border-slate-700">

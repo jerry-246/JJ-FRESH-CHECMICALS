@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
 import {
   User,
   Branch,
@@ -177,9 +176,7 @@ interface POSState {
   getUnreadNotificationCount: () => number;
 }
 
-export const useStore = create<POSState>()(
-  persist(
-    (set, get) => ({
+export const useStore = create<POSState>()((set, get) => ({
   // Initial Auth State
   currentUser: null,
   isAuthenticated: false,
@@ -209,52 +206,19 @@ export const useStore = create<POSState>()(
 
   // Auth Actions
   login: async (username: string, password: string) => {
-    // First try the Supabase backend. If it is offline, fall back to local demo mode.
-    try {
-      const user = await api.login(username, password);
-      const data = await api.loadAll();
-      set({ ...data, currentUser: user, isAuthenticated: true });
-      get().addAuditLog({
-        id: `log-${Date.now()}`,
-        action: 'login',
-        module: 'auth',
-        description: `${user.firstName} ${user.lastName} logged in via backend`,
-        userId: user.id,
-        branchId: user.branchId || undefined,
-        createdAt: new Date().toISOString(),
-      });
-      return true;
-    } catch (error) {
-      console.warn('Backend login failed; using local fallback.', error);
-    }
-
-    useStore.persist.rehydrate();
-    const { users, addAuditLog } = get();
-    const user = users.find((u) => u.username === username && u.password === password && u.isActive);
-
-    if (user) {
-      set({ currentUser: user, isAuthenticated: true });
-      addAuditLog({
-        id: `log-${Date.now()}`,
-        action: 'login',
-        module: 'auth',
-        description: `${user.firstName} ${user.lastName} logged in locally`,
-        userId: user.id,
-        branchId: user.branchId || undefined,
-        createdAt: new Date().toISOString(),
-      });
-      return true;
-    }
-
-    addAuditLog({
+    const user = await api.login(username, password);
+    const data = await api.loadAll();
+    set({ ...data, currentUser: user, isAuthenticated: true });
+    get().addAuditLog({
       id: `log-${Date.now()}`,
-      action: 'failed_login',
+      action: 'login',
       module: 'auth',
-      description: `Failed login attempt for username: ${username}`,
-      userId: 'unknown',
+      description: `${user.firstName} ${user.lastName} logged in via backend`,
+      userId: user.id,
+      branchId: user.branchId || undefined,
       createdAt: new Date().toISOString(),
     });
-    return false;
+    return true;
   },
 
   logout: () => {
@@ -918,43 +882,4 @@ export const useStore = create<POSState>()(
   getUnreadNotificationCount: () => {
     return get().notifications.filter((n) => !n.isRead).length;
   },
-}),
-    {
-      name: 'jj-fresh-pos-storage',
-      version: 3,
-      storage: createJSONStorage(() => localStorage),
-      // Don't persist current user/authentication - require login each session
-      partialize: (state) => ({
-        users: state.users,
-        branches: state.branches,
-        categories: state.categories,
-        suppliers: state.suppliers,
-        customers: state.customers,
-        products: state.products,
-        branchStocks: state.branchStocks,
-        stockMovements: state.stockMovements,
-        sales: state.sales,
-        stockTransfers: state.stockTransfers,
-        notifications: state.notifications,
-        auditLogs: state.auditLogs,
-        settings: state.settings,
-        expenses: state.expenses,
-        creditSales: state.creditSales,
-        accountBalances: state.accountBalances,
-        capitals: state.capitals,
-        stockRequests: state.stockRequests,
-        stockAdditions: state.stockAdditions,
-        quickSaleButtons: state.quickSaleButtons,
-        cashCredits: state.cashCredits,
-      }),
-      // Merge persisted state over initial seed state (persisted wins)
-      merge: (persistedState, currentState) => {
-        const persisted = (persistedState || {}) as Partial<POSState>;
-        return {
-          ...currentState,
-          ...persisted,
-        };
-      },
-    }
-  )
-);
+}));

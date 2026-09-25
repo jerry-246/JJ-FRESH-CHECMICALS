@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { FileSpreadsheet, FileText, Download } from 'lucide-react';
+import { FileSpreadsheet, FileText, Download, RefreshCw } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { api } from '../../services/api';
 import { formatCurrency } from '../../data/seedData';
 import { exportToExcel, exportToPDF, formatCurrencyExport, ReportData } from '../../utils/exportReports';
 
@@ -15,7 +16,6 @@ export const Reports: React.FC = () => {
   // Force refresh when report type changes to 'credit'
   useEffect(() => {
     if (reportType === 'credit') {
-      useStore.persist.rehydrate();
       setRefreshKey(prev => prev + 1);
     }
   }, [reportType]);
@@ -27,6 +27,23 @@ export const Reports: React.FC = () => {
       setRefreshKey(prev => prev + 1);
     }
   }, [reportType, creditSales.length]);
+
+  const refreshData = async () => {
+    try {
+      const data = await api.loadAll();
+      useStore.setState({
+        users: data.users, branches: data.branches, categories: data.categories,
+        suppliers: data.suppliers, customers: data.customers, products: data.products,
+        branchStocks: data.branchStocks, stockMovements: data.stockMovements,
+        sales: data.sales, stockTransfers: data.stockTransfers,
+        notifications: data.notifications, auditLogs: data.auditLogs,
+        settings: data.settings, expenses: data.expenses, creditSales: data.creditSales,
+        accountBalances: data.accountBalances, capitals: data.capitals,
+        stockRequests: data.stockRequests, stockAdditions: data.stockAdditions,
+      });
+    } catch (e) {
+    }
+  };
 
   // Credit sales data for reports - always computed fresh from creditSales array
   const filteredCreditSales = creditSales.filter((cs) => {
@@ -427,7 +444,7 @@ export const Reports: React.FC = () => {
         {/* Refresh & Download Buttons */}
         <div className="flex gap-2">
           <button
-            onClick={() => useStore.persist.rehydrate()}
+            onClick={refreshData}
             className="flex items-center gap-2 px-3 py-2 bg-slate-600 hover:bg-slate-700 text-white rounded-lg transition-colors text-sm"
             title="Refresh data"
           >

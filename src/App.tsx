@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useStore } from './store/useStore';
 import { Login } from './components/Login/Login';
 import { Layout } from './components/Layout/Layout';
@@ -25,36 +25,6 @@ import { QuickSalesManager } from './components/QuickSales/QuickSalesManager';
 import { CashCredits } from './components/CashCredits/CashCredits';
 
 function App() {
-  const { isAuthenticated } = useStore();
-  const [activePage, setActivePage] = useState(() => {
-    const page = new URLSearchParams(window.location.search).get('page');
-    return page || 'dashboard';
-  });
-
-  // ===== CROSS-TAB SYNCHRONIZATION =====
-  // Listen to localStorage changes from other tabs/windows
-  // and refresh data in real-time when sales/expenses are added elsewhere
-  useEffect(() => {
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === 'jj-fresh-pos-storage' && e.newValue) {
-        // Force the store to rehydrate from the latest localStorage data
-        useStore.persist.rehydrate();
-      }
-    };
-
-    window.addEventListener('storage', handleStorageChange);
-
-    // Also poll for changes every 3 seconds as a fallback
-    // This ensures HQ sees branch updates and vice versa
-    const interval = setInterval(() => {
-      useStore.persist.rehydrate();
-    }, 3000);
-
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      clearInterval(interval);
-    };
-  }, []);
 
   if (!isAuthenticated) {
     return <Login />;

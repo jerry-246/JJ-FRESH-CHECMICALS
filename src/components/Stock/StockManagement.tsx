@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { Warehouse, Search, Edit2, AlertTriangle } from 'lucide-react';
+import { Search, Edit2, AlertTriangle } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
+import { ProductThumb } from '../ui/ProductThumb';
 
 export const StockManagement: React.FC = () => {
   const { products, branchStocks, branches, updateBranchStock } = useStore();
@@ -125,21 +126,12 @@ export const StockManagement: React.FC = () => {
                   <tr key={item.product.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                          item.isOutOfStock
-                            ? 'bg-red-100 dark:bg-red-900/30'
-                            : item.isLowStock
-                            ? 'bg-yellow-100 dark:bg-yellow-900/30'
-                            : 'bg-emerald-100 dark:bg-emerald-900/30'
-                        }`}>
-                          <Warehouse size={20} className={
-                            item.isOutOfStock
-                              ? 'text-red-500'
-                              : item.isLowStock
-                              ? 'text-yellow-500'
-                              : 'text-emerald-500'
-                          } />
-                        </div>
+                        <ProductThumb
+                          src={item.product.imageUrl}
+                          alt={item.product.name}
+                          className="w-10 h-10 rounded-lg"
+                          iconClassName="w-5 h-5"
+                        />
                         <div>
                           <p className="font-medium text-slate-800 dark:text-white">{item.product.name}</p>
                           {item.isLowStock && (

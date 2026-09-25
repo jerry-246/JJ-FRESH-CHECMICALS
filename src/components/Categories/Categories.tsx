@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Plus, Edit2, FolderTree, X, Save } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { Category } from '../../types';
+import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 
 export const Categories: React.FC = () => {
   const { categories, products, currentUser, addCategory, updateCategory } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [view, setView] = useState<ViewMode>('grid');
   const [formData, setFormData] = useState({ name: '', description: '' });
 
   const isAdmin = currentUser?.role === 'admin';
@@ -14,6 +17,15 @@ export const Categories: React.FC = () => {
   const getProductCount = (categoryId: string) => {
     return products.filter((p) => p.categoryId === categoryId).length;
   };
+
+  const filteredCategories = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim();
+    if (!term) return categories;
+    return categories.filter((c) =>
+      c.name.toLowerCase().includes(term) ||
+      (c.description || '').toLowerCase().includes(term)
+    );
+  }, [categories, searchTerm]);
 
   const openModal = (category?: Category) => {
     if (category) {
@@ -45,12 +57,12 @@ export const Categories: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Categories</h2>
-          <p className="text-slate-500">{categories.length} categories</p>
+          <p className="text-slate-500">{filteredCategories.length} categories</p>
         </div>
         {isAdmin && (
           <button
             onClick={() => openModal()}
-            className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors"
+            className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors self-start sm:self-auto"
           >
             <Plus size={18} />
             Add Category
@@ -58,8 +70,66 @@ export const Categories: React.FC = () => {
         )}
       </div>
 
+      {/* Search + View Toggle */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <SearchBox
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder="Search categories..."
+          />
+          <ViewToggle view={view} onChange={setView} className="self-start sm:self-auto" />
+        </div>
+      </div>
+
+      {view === 'list' && (
+        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 dark:bg-slate-700/50">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Category</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase hidden sm:table-cell">Description</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Products</th>
+                {isAdmin && (
+                  <th className="px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Actions</th>
+                )}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+              {filteredCategories.map((category) => (
+                <tr key={category.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
+                  <td className="px-4 py-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg flex items-center justify-center shrink-0">
+                        <FolderTree size={18} className="text-emerald-600 dark:text-emerald-400" />
+                      </div>
+                      <span className="font-medium text-slate-800 dark:text-white">{category.name}</span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-4 text-slate-600 dark:text-slate-400 hidden sm:table-cell max-w-xs truncate">
+                    {category.description || '-'}
+                  </td>
+                  <td className="px-4 py-4 text-slate-600 dark:text-slate-400">{getProductCount(category.id)}</td>
+                  {isAdmin && (
+                    <td className="px-4 py-4 text-right">
+                      <button
+                        onClick={() => openModal(category)}
+                        className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                      >
+                        <Edit2 size={16} />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {view === 'grid' && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {categories.map((category) => (
+        {filteredCategories.map((category) => (
           <div
             key={category.id}
             className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-200 dark:border-slate-700 hover:shadow-md transition-shadow"
@@ -91,6 +161,7 @@ export const Categories: React.FC = () => {
           </div>
         ))}
       </div>
+      )}
 
       {showModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">

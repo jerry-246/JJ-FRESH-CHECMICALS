@@ -3,6 +3,7 @@ import { Plus, Edit2, Trash2, X, Save } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { Expense } from '../../types';
+import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 
 export const Expenses: React.FC = () => {
   const { expenses, branches, currentUser, addExpense, updateExpense, deleteExpense } = useStore();
@@ -10,6 +11,8 @@ export const Expenses: React.FC = () => {
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [branchFilter, setBranchFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [view, setView] = useState<ViewMode>('list');
   const [formData, setFormData] = useState({
     branchId: currentUser?.branchId || 'branch-1',
     category: '',
@@ -25,13 +28,18 @@ export const Expenses: React.FC = () => {
   const isAdmin = currentUser?.role === 'admin';
 
   const filteredExpenses = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim();
     return expenses.filter((expense) => {
       const matchesBranch = branchFilter === 'all' || expense.branchId === branchFilter;
       const matchesDate = !dateFilter || expense.date === dateFilter;
       const matchesUserBranch = isAdmin || expense.branchId === currentUser?.branchId;
-      return matchesBranch && matchesDate && matchesUserBranch;
+      const matchesSearch =
+        !term ||
+        expense.description.toLowerCase().includes(term) ||
+        expense.category.toLowerCase().includes(term);
+      return matchesBranch && matchesDate && matchesUserBranch && matchesSearch;
     }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [expenses, branchFilter, dateFilter, isAdmin, currentUser]);
+  }, [expenses, branchFilter, dateFilter, isAdmin, currentUser, searchTerm]);
 
   const totalExpenses = useMemo(() => {
     return filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
@@ -116,6 +124,11 @@ export const Expenses: React.FC = () => {
       {/* Filters */}
       <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
         <div className="flex flex-col sm:flex-row gap-3">
+          <SearchBox
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder="Search by description or category..."
+          />
           {isAdmin && (
             <select
               value={branchFilter}
@@ -134,10 +147,54 @@ export const Expenses: React.FC = () => {
             onChange={(e) => setDateFilter(e.target.value)}
             className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm"
           />
+          <ViewToggle view={view} onChange={setView} className="self-start sm:self-auto" />
         </div>
       </div>
 
+      {view === 'grid' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+          {filteredExpenses.map((expense) => {
+            const branch = branches.find((b) => b.id === expense.branchId);
+            return (
+              <div
+                key={expense.id}
+                className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700"
+              >
+                <div className="flex items-start justify-between mb-3">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-white">{expense.description}</p>
+                    <p className="text-xs text-slate-500">{new Date(expense.date).toLocaleDateString()}</p>
+                  </div>
+                  <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300 shrink-0">
+                    {expense.category}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 dark:border-slate-700">
+                  <span className="text-xs text-slate-500">{branch?.name?.replace(' Shop', '') || '-'}</span>
+                  <span className="font-bold text-red-600">{formatCurrency(expense.amount)}</span>
+                </div>
+                <div className="flex items-center justify-end gap-1 mt-2">
+                  <button
+                    onClick={() => openModal(expense)}
+                    className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                  >
+                    <Edit2 size={14} />
+                  </button>
+                  <button
+                    onClick={() => deleteExpense(expense.id)}
+                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* Expenses Table */}
+      {view === 'list' && (
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -196,6 +253,7 @@ export const Expenses: React.FC = () => {
           </table>
         </div>
       </div>
+      )}
 
       {/* Add/Edit Modal */}
       {showModal && (

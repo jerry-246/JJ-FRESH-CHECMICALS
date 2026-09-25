@@ -2,23 +2,33 @@ import React, { useState, useMemo } from 'react';
 import { CreditCard, Check, X, DollarSign, AlertCircle, Clock } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
+import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 
 export const CreditSales: React.FC = () => {
   const { creditSales, branches, customers, currentUser, updateCreditSalePayment } = useStore();
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedCredit, setSelectedCredit] = useState<any>(null);
   const [paymentAmount, setPaymentAmount] = useState(0);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [view, setView] = useState<ViewMode>('list');
 
   const isAdmin = currentUser?.role === 'admin';
 
   const filteredCreditSales = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim();
     return creditSales.filter((cs) => {
       if (!isAdmin && currentUser?.branchId) {
-        return cs.branchId === currentUser.branchId;
+        if (cs.branchId !== currentUser.branchId) return false;
+      }
+      if (term) {
+        const customer = customers.find((c) => c.id === cs.customerId);
+        const branch = branches.find((b) => b.id === cs.branchId);
+        const haystack = `${customer?.name || ''} ${branch?.name || ''}`.toLowerCase();
+        if (!haystack.includes(term)) return false;
       }
       return true;
     });
-  }, [creditSales, isAdmin, currentUser]);
+  }, [creditSales, isAdmin, currentUser, searchTerm, customers, branches]);
 
   const stats = useMemo(() => {
     const totalCredit = filteredCreditSales.reduce((sum, cs) => sum + cs.totalAmount, 0);
@@ -75,6 +85,18 @@ export const CreditSales: React.FC = () => {
         </div>
       </div>
 
+      {/* Search + View Toggle */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <SearchBox
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder="Search by customer or branch..."
+          />
+          <ViewToggle view={view} onChange={setView} className="self-start sm:self-auto" />
+        </div>
+      </div>
+
       {/* Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
@@ -108,7 +130,58 @@ export const CreditSales: React.FC = () => {
         </div>
       </div>
 
+      {view === 'grid' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+          {filteredCreditSales.map((credit) => {
+            const customer = customers.find((c) => c.id === credit.customerId);
+            const branch = branches.find((b) => b.id === credit.branchId);
+            return (
+              <div
+                key={credit.id}
+                className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700"
+              >
+                <div className="flex items-start justify-between mb-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-800 dark:text-white truncate">
+                      {customer?.name || 'Unknown'}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {branch?.name?.replace(' Shop', '') || '-'} · {new Date(credit.createdAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                  {getStatusBadge(credit.status)}
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-sm mb-3">
+                  <div>
+                    <p className="text-xs text-slate-500">Total</p>
+                    <p className="font-medium text-slate-800 dark:text-white">{formatCurrency(credit.totalAmount)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-500">Paid</p>
+                    <p className="font-medium text-green-600">{formatCurrency(credit.amountPaid)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-500">Balance</p>
+                    <p className="font-medium text-red-600">{formatCurrency(credit.balance)}</p>
+                  </div>
+                </div>
+                {credit.status !== 'paid' && (
+                  <button
+                    onClick={() => openPaymentModal(credit)}
+                    className="w-full inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-xs font-medium"
+                  >
+                    <DollarSign size={14} />
+                    Record Payment
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* Credit Sales Table */}
+      {view === 'list' && (
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -169,6 +242,7 @@ export const CreditSales: React.FC = () => {
           </table>
         </div>
       </div>
+      )}
 
       {/* Payment Modal */}
       {showPaymentModal && selectedCredit && (

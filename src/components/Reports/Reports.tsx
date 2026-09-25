@@ -6,7 +6,7 @@ import { formatCurrency } from '../../data/seedData';
 import { exportToExcel, exportToPDF, formatCurrencyExport, ReportData } from '../../utils/exportReports';
 
 export const Reports: React.FC = () => {
-  const { sales, creditSales, products, branchStocks, branches, expenses, customers, getUserById } = useStore();
+  const { sales, creditSales, products, branchStocks, branches, expenses, customers, settings, getUserById } = useStore();
   const [reportType, setReportType] = useState('sales');
   const [dateRange, setDateRange] = useState({ start: '', end: '' });
   const [branchFilter, setBranchFilter] = useState('all');
@@ -419,11 +419,25 @@ export const Reports: React.FC = () => {
   };
 
   const handleExportExcel = () => {
-    exportToExcel(buildReportData());
+    const data = buildReportData();
+    exportToExcel({
+      ...data,
+      businessName: settings.businessName,
+      businessAddress: settings.businessAddress,
+      businessPhone: settings.businessPhone,
+      logoUrl: settings.logoUrl,
+    });
   };
 
   const handleExportPDF = () => {
-    exportToPDF(buildReportData());
+    const data = buildReportData();
+    exportToPDF({
+      ...data,
+      businessName: settings.businessName,
+      businessAddress: settings.businessAddress,
+      businessPhone: settings.businessPhone,
+      logoUrl: settings.logoUrl,
+    });
   };
 
   return (

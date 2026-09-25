@@ -15,6 +15,7 @@ import {
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { CashCredit, CashCreditType } from '../../types';
+import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 
 const TYPE_META: Record<CashCreditType, { label: string; badge: string }> = {
   staff_advance: {
@@ -60,6 +61,8 @@ export const CashCredits: React.FC = () => {
   const [branchFilter, setBranchFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [error, setError] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [view, setView] = useState<ViewMode>('grid');
 
   const [form, setForm] = useState({
     branchId: branches[0]?.id || 'branch-1',
@@ -73,11 +76,18 @@ export const CashCredits: React.FC = () => {
   });
 
   const filtered = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim();
     return cashCredits
       .filter((cc) => branchFilter === 'all' || cc.branchId === branchFilter)
       .filter((cc) => statusFilter === 'all' || cc.status === statusFilter)
+      .filter((cc) => {
+        if (!term) return true;
+        const branch = branches.find((b) => b.id === cc.branchId);
+        const haystack = `${cc.reference} ${cc.recipientName} ${cc.reason || ''} ${branch?.name || ''}`.toLowerCase();
+        return haystack.includes(term);
+      })
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [cashCredits, branchFilter, statusFilter]);
+  }, [cashCredits, branchFilter, statusFilter, searchTerm, branches]);
 
   const totals = useMemo(() => {
     const scope = cashCredits.filter(
@@ -304,31 +314,116 @@ export const CashCredits: React.FC = () => {
 
       {/* Filters */}
       <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
-        <div className="grid grid-cols-2 sm:flex gap-3">
-          <select
-            value={branchFilter}
-            onChange={(e) => setBranchFilter(e.target.value)}
-            className="w-full min-w-0 truncate sm:w-auto px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm"
-          >
-            <option value="all">All Branches</option>
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full min-w-0 truncate sm:w-auto px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm"
-          >
-            <option value="all">All Statuses</option>
-            <option value="outstanding">Outstanding</option>
-            <option value="partial">Partial</option>
-            <option value="settled">Settled</option>
-          </select>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <SearchBox
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder="Search by reference, recipient, or reason..."
+          />
+          <div className="flex gap-3">
+            <select
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              className="w-full min-w-0 truncate sm:w-auto px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm"
+            >
+              <option value="all">All Branches</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full min-w-0 truncate sm:w-auto px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm"
+            >
+              <option value="all">All Statuses</option>
+              <option value="outstanding">Outstanding</option>
+              <option value="partial">Partial</option>
+              <option value="settled">Settled</option>
+            </select>
+            <ViewToggle view={view} onChange={setView} className="hidden sm:flex" />
+          </div>
         </div>
       </div>
 
-      {/* List */}
+      {/* Compact List View */}
+      {view === 'list' && (
+        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 dark:bg-slate-700/50">
+                <tr>
+                  <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Reference</th>
+                  <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Recipient</th>
+                  <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase hidden sm:table-cell">Branch</th>
+                  <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase hidden md:table-cell">Type</th>
+                  <th className="px-3 md:px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Amount</th>
+                  <th className="px-3 md:px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Balance</th>
+                  <th className="px-3 md:px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase">Status</th>
+                  <th className="px-3 md:px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                {filtered.map((cc) => {
+                  const branch = branches.find((b) => b.id === cc.branchId);
+                  const meta = TYPE_META[cc.type];
+                  return (
+                    <tr key={cc.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
+                      <td className="px-3 md:px-4 py-3 font-medium text-slate-800 dark:text-white">{cc.reference}</td>
+                      <td className="px-3 md:px-4 py-3 text-slate-600 dark:text-slate-400">
+                        <p className="truncate max-w-[10rem]">{cc.recipientName}</p>
+                        <p className="text-xs text-slate-500">{new Date(cc.date).toLocaleDateString()}</p>
+                      </td>
+                      <td className="px-3 md:px-4 py-3 text-slate-600 dark:text-slate-400 hidden sm:table-cell">
+                        {branch?.name || '-'}
+                      </td>
+                      <td className="px-3 md:px-4 py-3 hidden md:table-cell">
+                        <span className={`px-2 py-0.5 rounded text-xs font-medium ${meta.badge}`}>{meta.label}</span>
+                      </td>
+                      <td className="px-3 md:px-4 py-3 text-right text-slate-800 dark:text-white font-medium">
+                        {formatCurrency(cc.amount)}
+                      </td>
+                      <td className="px-3 md:px-4 py-3 text-right">
+                        {cc.balance > 0 ? (
+                          <span className="text-red-600 font-medium">{formatCurrency(cc.balance)}</span>
+                        ) : (
+                          <span className="text-green-600 text-xs font-medium">Settled</span>
+                        )}
+                      </td>
+                      <td className="px-3 md:px-4 py-3 text-center">{statusBadge(cc)}</td>
+                      <td className="px-3 md:px-4 py-3 text-right whitespace-nowrap">
+                        {cc.balance > 0 && (
+                          <button
+                            onClick={() => {
+                              setRepayTarget(cc);
+                              setRepayAmount(cc.balance);
+                              setRepayNote('');
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-xs font-medium mr-1"
+                          >
+                            <Banknote size={13} />
+                            Repay
+                          </button>
+                        )}
+                        <button
+                          onClick={() => deleteCashCredit(cc.id)}
+                          className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg align-middle"
+                          title="Delete record"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Card Grid List */}
+      {view === 'grid' && (
       <div className="space-y-3">
         {filtered.length === 0 && (
           <div className="bg-white dark:bg-slate-800 rounded-xl p-10 text-center border border-slate-200 dark:border-slate-700">
@@ -432,6 +527,7 @@ export const CashCredits: React.FC = () => {
           );
         })}
       </div>
+      )}
 
       {/* Add Modal */}
       {showModal && (

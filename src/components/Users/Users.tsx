@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Plus, Edit2, UserCircle, X, Save, Shield, Eye, EyeOff } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { User } from '../../types';
+import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 
 export const Users: React.FC = () => {
   const { users, branches, addUser, updateUser, deactivateUser } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [view, setView] = useState<ViewMode>('list');
   const [formData, setFormData] = useState({
     username: '',
     email: '',
@@ -17,6 +20,16 @@ export const Users: React.FC = () => {
     role: 'cashier' as 'admin' | 'cashier',
     branchId: '',
   });
+
+  const filteredUsers = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim();
+    if (!term) return users;
+    return users.filter((u) =>
+      u.username.toLowerCase().includes(term) ||
+      u.email.toLowerCase().includes(term) ||
+      `${u.firstName} ${u.lastName}`.toLowerCase().includes(term)
+    );
+  }, [users, searchTerm]);
 
   const openModal = (user?: User) => {
     if (user) {
@@ -98,17 +111,84 @@ export const Users: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white">User Management</h2>
-          <p className="text-slate-500">{users.length} users</p>
+          <p className="text-slate-500">{filteredUsers.length} users</p>
         </div>
         <button
           onClick={() => openModal()}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors"
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors self-start sm:self-auto"
         >
           <Plus size={18} />
           Add User
         </button>
       </div>
 
+      {/* Search + View Toggle */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <SearchBox
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder="Search by name, username, or email..."
+          />
+          <ViewToggle view={view} onChange={setView} className="self-start sm:self-auto" />
+        </div>
+      </div>
+
+      {view === 'grid' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredUsers.map((user) => {
+            const branch = branches.find((b) => b.id === user.branchId);
+            return (
+              <div
+                key={user.id}
+                className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-200 dark:border-slate-700 hover:shadow-md transition-shadow"
+              >
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-12 h-12 bg-slate-100 dark:bg-slate-700 rounded-full flex items-center justify-center shrink-0">
+                    <UserCircle size={28} className="text-slate-400" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-800 dark:text-white truncate">
+                      {user.firstName} {user.lastName}
+                    </p>
+                    <p className="text-sm text-slate-500 truncate">{user.email}</p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm text-slate-500">@{user.username}</span>
+                  {getRoleBadge(user.role)}
+                </div>
+                <p className="text-sm text-slate-500 mt-2">{branch?.name || 'All Branches'}</p>
+                <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 dark:border-slate-700">
+                  <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                    user.isActive
+                      ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                      : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-400'
+                  }`}>
+                    {user.isActive ? 'Active' : 'Inactive'}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => openModal(user)}
+                      className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                    >
+                      <Edit2 size={16} />
+                    </button>
+                    <button
+                      onClick={() => deactivateUser(user.id)}
+                      className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {view === 'list' && (
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -123,7 +203,7 @@ export const Users: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-              {users.map((user) => {
+              {filteredUsers.map((user) => {
                 const branch = branches.find((b) => b.id === user.branchId);
                 return (
                   <tr key={user.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
@@ -179,6 +259,7 @@ export const Users: React.FC = () => {
           </table>
         </div>
       </div>
+      )}
 
       {/* Add/Edit Modal */}
       {showModal && (

@@ -68,7 +68,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { currentUser, logout, getUnreadNotificationCount } = useStore();
+  const { currentUser, logout, getUnreadNotificationCount, settings } = useStore();
   const isAdmin = currentUser?.role === 'admin';
   const unreadCount = getUnreadNotificationCount();
 
@@ -100,11 +100,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="p-4 border-b border-slate-700">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-emerald-500 rounded-lg flex items-center justify-center">
-                <ShoppingCart size={24} />
+              <div className="w-10 h-10 bg-emerald-500 rounded-lg flex items-center justify-center overflow-hidden shrink-0">
+                {settings.logoUrl ? (
+                  <img src={settings.logoUrl} alt="logo" className="w-full h-full object-cover" />
+                ) : (
+                  <ShoppingCart size={24} />
+                )}
               </div>
               <div>
-                <h1 className="font-bold text-lg">JJ Fresh</h1>
+                <h1 className="font-bold text-lg">{settings.businessName?.split(' ').slice(0, 2).join(' ') || 'JJ Fresh'}</h1>
                 <p className="text-xs text-slate-400">Chemicals POS</p>
               </div>
             </div>

@@ -16,6 +16,7 @@ export interface ReceiptData {
   businessName: string;
   businessAddress?: string;
   businessPhone?: string;
+  logoUrl?: string;
   branchName?: string;
   invoiceNumber: string;
   dateTime: string;
@@ -89,6 +90,7 @@ export function buildReceiptHtml(r: ReceiptData): string {
   .right { text-align: right; }
   .muted { color: #444; }
   .business { font-size: 16px; font-weight: bold; letter-spacing: 0.5px; }
+  .logo { max-width: 90px; max-height: 48px; margin: 0 auto 4px auto; object-fit: contain; }
   .small { font-size: 11px; }
   .divider { border-top: 1px dashed #000; margin: 8px 0; }
   table { width: 100%; border-collapse: collapse; }
@@ -146,6 +148,7 @@ export function buildReceiptHtml(r: ReceiptData): string {
   ${r.isReprint ? '<div class="reprint">*** REPRINT / DUPLICATE ***</div>' : ''}
 
   <div class="center">
+    ${r.logoUrl ? `<img src="${escapeHtml(r.logoUrl)}" alt="logo" class="logo" />` : ''}
     <div class="business">${escapeHtml(r.businessName)}</div>
     ${r.branchName ? `<div class="small">${escapeHtml(r.branchName)}</div>` : ''}
     ${r.businessAddress ? `<div class="small muted">${escapeHtml(r.businessAddress)}</div>` : ''}

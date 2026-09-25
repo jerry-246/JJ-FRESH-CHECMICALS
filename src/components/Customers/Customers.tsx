@@ -3,11 +3,14 @@ import { Plus, Edit2, Users, X, Save, Mail } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { Customer } from '../../types';
+import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 
 export const Customers: React.FC = () => {
   const { customers, sales, creditSales, addCustomer, updateCustomer } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [view, setView] = useState<ViewMode>('grid');
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -32,6 +35,16 @@ export const Customers: React.FC = () => {
     });
     return stats;
   }, [customers, sales, creditSales]);
+
+  const filteredCustomers = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim();
+    if (!term) return customers;
+    return customers.filter((c) =>
+      c.name.toLowerCase().includes(term) ||
+      c.phone.toLowerCase().includes(term) ||
+      (c.email || '').toLowerCase().includes(term)
+    );
+  }, [customers, searchTerm]);
 
   const openModal = (customer?: Customer) => {
     if (customer) {
@@ -71,19 +84,82 @@ export const Customers: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Customers</h2>
-          <p className="text-slate-500">{customers.length} customers</p>
+          <p className="text-slate-500">{filteredCustomers.length} customers</p>
         </div>
         <button
           onClick={() => openModal()}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors"
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors self-start sm:self-auto"
         >
           <Plus size={18} />
           Add Customer
         </button>
       </div>
 
+      {/* Search + View Toggle */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <SearchBox
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder="Search by name, phone, or email..."
+          />
+          <ViewToggle view={view} onChange={setView} className="self-start sm:self-auto" />
+        </div>
+      </div>
+
+      {view === 'list' && (
+        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 dark:bg-slate-700/50">
+                <tr>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Customer</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase hidden sm:table-cell">Total Purchases</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Credit</th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                {filteredCustomers.map((customer) => (
+                  <tr key={customer.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
+                    <td className="px-4 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/30 rounded-full flex items-center justify-center shrink-0">
+                          <Users size={18} className="text-purple-600 dark:text-purple-400" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-medium text-slate-800 dark:text-white truncate">{customer.name}</p>
+                          <p className="text-xs text-slate-500">{customer.phone}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-4 text-slate-600 dark:text-slate-400 hidden sm:table-cell">
+                      {formatCurrency(customerStats[customer.id]?.totalPurchases || 0)}
+                    </td>
+                    <td className="px-4 py-4">
+                      <span className={`font-medium ${(customerStats[customer.id]?.creditBalance || 0) > 0 ? 'text-orange-500' : 'text-slate-800 dark:text-white'}`}>
+                        {formatCurrency(customerStats[customer.id]?.creditBalance || 0)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-4 text-right">
+                      <button
+                        onClick={() => openModal(customer)}
+                        className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                      >
+                        <Edit2 size={16} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {view === 'grid' && (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {customers.map((customer) => (
+        {filteredCustomers.map((customer) => (
           <div
             key={customer.id}
             className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-200 dark:border-slate-700 hover:shadow-md transition-shadow"
@@ -130,6 +206,7 @@ export const Customers: React.FC = () => {
           </div>
         ))}
       </div>
+      )}
 
       {showModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">

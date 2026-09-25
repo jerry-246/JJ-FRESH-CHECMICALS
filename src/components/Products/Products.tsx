@@ -1,16 +1,20 @@
 import React, { useState, useMemo } from 'react';
 import {
   Plus,
-  Search,
   Edit2,
   Trash2,
-  Package,
   X,
   Save,
+  Upload,
+  Image as ImageIcon,
+  Package as PackageIcon,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { Product } from '../../types';
+import { uploadProductImage } from '../../services/api';
+import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
+import { ProductThumb } from '../ui/ProductThumb';
 
 export const Products: React.FC = () => {
   const {
@@ -27,8 +31,10 @@ export const Products: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [supplierFilter, setSupplierFilter] = useState('all');
+  const [view, setView] = useState<ViewMode>('list');
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
 
   const isAdmin = currentUser?.role === 'admin';
 
@@ -44,6 +50,7 @@ export const Products: React.FC = () => {
     sellingPrice: 0,
     vatPercent: 0,
     minimumStock: 0,
+    imageUrl: '',
   });
 
   const filteredProducts = useMemo(() => {
@@ -87,6 +94,7 @@ export const Products: React.FC = () => {
         sellingPrice: product.sellingPrice,
         vatPercent: product.vatPercent,
         minimumStock: product.minimumStock,
+        imageUrl: product.imageUrl || '',
       });
     } else {
       setEditingProduct(null);
@@ -101,9 +109,22 @@ export const Products: React.FC = () => {
         sellingPrice: 0,
         vatPercent: 0,
         minimumStock: 20,
+        imageUrl: '',
       });
     }
     setShowModal(true);
+  };
+
+  const handleImageUpload = async (file: File) => {
+    try {
+      setIsUploadingImage(true);
+      const url = await uploadProductImage(file, editingProduct?.id || `prod-${Date.now()}`);
+      setFormData((prev) => ({ ...prev, imageUrl: url }));
+    } catch (err) {
+      // Image upload failed; leave existing image untouched
+    } finally {
+      setIsUploadingImage(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -122,6 +143,79 @@ export const Products: React.FC = () => {
     setShowModal(false);
   };
 
+  const renderGrid = () => (
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-4">
+      {filteredProducts.map((product) => {
+        const stock = getStockForBranch(product.id);
+        const category = categories.find((c) => c.id === product.categoryId);
+        const isLowStock = stock > 0 && stock <= product.minimumStock;
+        const isOutOfStock = stock === 0;
+        return (
+          <div
+            key={product.id}
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden hover:shadow-md transition-shadow"
+          >
+            <div className="aspect-square bg-slate-100 dark:bg-slate-700">
+              <img
+                src={product.imageUrl || undefined}
+                alt={product.name}
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                className={`w-full h-full object-cover ${product.imageUrl ? '' : 'hidden'}`}
+              />
+              {!product.imageUrl && (
+                <div className="w-full h-full flex items-center justify-center">
+                  <PackageIcon size={40} className="text-slate-400" />
+                </div>
+              )}
+            </div>
+            <div className="p-3">
+              <p className="font-medium text-slate-800 dark:text-white text-sm truncate">
+                {product.name}
+              </p>
+              <p className="text-xs text-slate-500 truncate">
+                {category?.name || '-'}
+              </p>
+              <div className="flex items-center justify-between mt-2">
+                <span className="font-semibold text-slate-800 dark:text-white text-sm">
+                  {formatCurrency(product.sellingPrice)}
+                </span>
+                <span
+                  className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
+                    isOutOfStock
+                      ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                      : isLowStock
+                      ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
+                      : 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                  }`}
+                >
+                  {stock} units
+                </span>
+              </div>
+              {isAdmin && (
+                <div className="flex items-center justify-end gap-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-700">
+                  <button
+                    onClick={() => openModal(product)}
+                    className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-colors"
+                  >
+                    <Edit2 size={14} />
+                  </button>
+                  <button
+                    onClick={() => deactivateProduct(product.id)}
+                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -137,7 +231,7 @@ export const Products: React.FC = () => {
         {isAdmin && (
           <button
             onClick={() => openModal()}
-            className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors"
+            className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors self-start sm:self-auto"
           >
             <Plus size={18} />
             Add Product
@@ -148,21 +242,11 @@ export const Products: React.FC = () => {
       {/* Filters */}
       <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
         <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
-          <div className="flex-1 min-w-0 relative">
-            <Search
-              size={18}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-            />
-            <input
-              type="text"
-              placeholder="Search by name, SKU, or barcode..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
-            />
-          </div>
-          {/* Filters: side-by-side halves on mobile, auto width on desktop.
-              min-w-0 + truncate stops long supplier names overflowing/overlapping. */}
+          <SearchBox
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder="Search by name, SKU, or barcode..."
+          />
           <div className="grid grid-cols-2 gap-3 sm:flex sm:gap-4 sm:shrink-0">
             <select
               value={categoryFilter}
@@ -188,142 +272,145 @@ export const Products: React.FC = () => {
                 </option>
               ))}
             </select>
+            <ViewToggle view={view} onChange={setView} />
           </div>
         </div>
       </div>
 
-      {/* Products Table */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-slate-50 dark:bg-slate-700/50">
-              <tr>
-                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Product
-                </th>
-                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider hidden lg:table-cell">
-                  SKU
-                </th>
-                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider hidden md:table-cell">
-                  Category
-                </th>
-                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Price
-                </th>
-                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                  Stock
-                </th>
-                <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider hidden sm:table-cell">
-                  Status
-                </th>
-                {isAdmin && (
-                  <th className="px-3 md:px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wider">
-                    Actions
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-              {filteredProducts.map((product) => {
-                const stock = getStockForBranch(product.id);
-                const category = categories.find(
-                  (c) => c.id === product.categoryId
-                );
-                const isLowStock = stock > 0 && stock <= product.minimumStock;
-                const isOutOfStock = stock === 0;
+      {/* Products Grid */}
+      {view === 'grid' && renderGrid()}
 
-                return (
-                  <tr
-                    key={product.id}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-700/30"
-                  >
-                    <td className="px-3 md:px-4 py-4">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 shrink-0 bg-slate-100 dark:bg-slate-700 rounded-lg flex items-center justify-center">
-                          <Package
-                            size={20}
-                            className="text-slate-400"
+      {/* Products Table */}
+      {view === 'list' && (
+        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-slate-50 dark:bg-slate-700/50">
+                <tr>
+                  <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                    Product
+                  </th>
+                  <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider hidden lg:table-cell">
+                    SKU
+                  </th>
+                  <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider hidden md:table-cell">
+                    Category
+                  </th>
+                  <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                    Price
+                  </th>
+                  <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                    Stock
+                  </th>
+                  <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider hidden sm:table-cell">
+                    Status
+                  </th>
+                  {isAdmin && (
+                    <th className="px-3 md:px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wider">
+                      Actions
+                    </th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                {filteredProducts.map((product) => {
+                  const stock = getStockForBranch(product.id);
+                  const category = categories.find(
+                    (c) => c.id === product.categoryId
+                  );
+                  const isLowStock = stock > 0 && stock <= product.minimumStock;
+                  const isOutOfStock = stock === 0;
+
+                  return (
+                    <tr
+                      key={product.id}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-700/30"
+                    >
+                      <td className="px-3 md:px-4 py-4">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <ProductThumb
+                            src={product.imageUrl}
+                            alt={product.name}
                           />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-medium text-slate-800 dark:text-white truncate max-w-[10rem] sm:max-w-none">
-                            {product.name}
-                          </p>
-                          <p className="text-xs text-slate-500 truncate">
-                            {product.barcode}
-                          </p>
-                          {/* Category shown inline on mobile since its column is hidden */}
-                          <p className="text-xs text-slate-400 md:hidden truncate">
-                            {category?.name || '-'}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-3 md:px-4 py-4 text-sm text-slate-600 dark:text-slate-400 hidden lg:table-cell">
-                      {product.sku}
-                    </td>
-                    <td className="px-3 md:px-4 py-4 text-sm text-slate-600 dark:text-slate-400 hidden md:table-cell">
-                      {category?.name || '-'}
-                    </td>
-                    <td className="px-3 md:px-4 py-4">
-                      <div className="text-sm">
-                        <p className="text-slate-800 dark:text-white whitespace-nowrap">
-                          {formatCurrency(product.sellingPrice)}
-                        </p>
-                        <p className="text-xs text-slate-500 whitespace-nowrap hidden sm:block">
-                          Cost: {formatCurrency(product.buyingPrice)}
-                        </p>
-                      </div>
-                    </td>
-                    <td className="px-3 md:px-4 py-4">
-                      <span
-                        className={`inline-flex whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          isOutOfStock
-                            ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-                            : isLowStock
-                            ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
-                            : 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                        }`}
-                      >
-                        {stock} units
-                      </span>
-                    </td>
-                    <td className="px-3 md:px-4 py-4 hidden sm:table-cell">
-                      <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          product.isActive
-                            ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                            : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-400'
-                        }`}
-                      >
-                        {product.isActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    {isAdmin && (
-                      <td className="px-3 md:px-4 py-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => openModal(product)}
-                            className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-colors"
-                          >
-                            <Edit2 size={16} />
-                          </button>
-                          <button
-                            onClick={() => deactivateProduct(product.id)}
-                            className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                          >
-                            <Trash2 size={16} />
-                          </button>
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-800 dark:text-white truncate max-w-[10rem] sm:max-w-none">
+                              {product.name}
+                            </p>
+                            <p className="text-xs text-slate-500 truncate">
+                              {product.barcode}
+                            </p>
+                            <p className="text-xs text-slate-400 md:hidden truncate">
+                              {category?.name || '-'}
+                            </p>
+                          </div>
                         </div>
                       </td>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      <td className="px-3 md:px-4 py-4 text-sm text-slate-600 dark:text-slate-400 hidden lg:table-cell">
+                        {product.sku}
+                      </td>
+                      <td className="px-3 md:px-4 py-4 text-sm text-slate-600 dark:text-slate-400 hidden md:table-cell">
+                        {category?.name || '-'}
+                      </td>
+                      <td className="px-3 md:px-4 py-4">
+                        <div className="text-sm">
+                          <p className="text-slate-800 dark:text-white whitespace-nowrap">
+                            {formatCurrency(product.sellingPrice)}
+                          </p>
+                          <p className="text-xs text-slate-500 whitespace-nowrap hidden sm:block">
+                            Cost: {formatCurrency(product.buyingPrice)}
+                          </p>
+                        </div>
+                      </td>
+                      <td className="px-3 md:px-4 py-4">
+                        <span
+                          className={`inline-flex whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                            isOutOfStock
+                              ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                              : isLowStock
+                              ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
+                              : 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                          }`}
+                        >
+                          {stock} units
+                        </span>
+                      </td>
+                      <td className="px-3 md:px-4 py-4 hidden sm:table-cell">
+                        <span
+                          className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                            product.isActive
+                              ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                              : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-400'
+                          }`}
+                        >
+                          {product.isActive ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      {isAdmin && (
+                        <td className="px-3 md:px-4 py-4 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => openModal(product)}
+                              className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-colors"
+                            >
+                              <Edit2 size={16} />
+                            </button>
+                            <button
+                              onClick={() => deactivateProduct(product.id)}
+                              className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Add/Edit Modal */}
       {showModal && (
@@ -344,6 +431,39 @@ export const Products: React.FC = () => {
             </div>
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Product Image
+                  </label>
+                  <div className="flex items-center gap-4">
+                    <div className="w-20 h-20 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-700 flex items-center justify-center shrink-0">
+                      {formData.imageUrl ? (
+                        <img
+                          src={formData.imageUrl}
+                          alt="Product preview"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <ImageIcon size={28} className="text-slate-400" />
+                      )}
+                    </div>
+                    <label className="flex items-center gap-2 cursor-pointer px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 text-sm text-slate-600 dark:text-slate-300">
+                      <Upload size={16} />
+                      {isUploadingImage ? 'Uploading...' : 'Upload Image'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={isUploadingImage}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleImageUpload(file);
+                          e.target.value = '';
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Product Name *

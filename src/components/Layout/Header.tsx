@@ -18,7 +18,7 @@ export const Header: React.FC<HeaderProps> = ({
   pageTitle,
   onNavigate,
 }) => {
-  const { currentUser, branches, getUnreadNotificationCount, notifications, markNotificationRead, markAllNotificationsRead } = useStore();
+  const { currentUser, branches, getUnreadNotificationCount, notifications, markNotificationRead, markAllNotificationsRead, settings } = useStore();
   const unreadCount = getUnreadNotificationCount();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
@@ -39,7 +39,10 @@ export const Header: React.FC<HeaderProps> = ({
             <Menu size={20} className="text-slate-600 dark:text-slate-300" />
           </button>
           <div>
-            <h1 className="text-xl font-semibold text-slate-800 dark:text-white">
+            <h1 className="text-xl font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+              {settings.logoUrl && (
+                <img src={settings.logoUrl} alt="logo" className="w-7 h-7 rounded-lg object-cover" />
+              )}
               {pageTitle}
             </h1>
             {currentBranch && (

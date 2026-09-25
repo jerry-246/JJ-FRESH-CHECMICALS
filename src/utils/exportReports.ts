@@ -14,6 +14,10 @@ export interface ReportData {
   subtitle?: string;
   dateRange?: string;
   branch?: string;
+  businessName?: string;
+  businessAddress?: string;
+  businessPhone?: string;
+  logoUrl?: string;
   columns: ReportColumn[];
   rows: Record<string, any>[];
   summary?: { label: string; value: string }[];
@@ -23,13 +27,15 @@ export interface ReportData {
 // CSV / EXCEL EXPORT
 // ============================================
 export function exportToExcel(report: ReportData): void {
-  const businessName = 'JJ Fresh Chemicals';
+  const businessName = report.businessName || 'JJ Fresh Chemicals';
   
   // Build CSV content
   const lines: string[] = [];
   
   // Header info
   lines.push(`"${businessName}"`);
+  if (report.businessAddress) lines.push(`"${report.businessAddress}"`);
+  if (report.businessPhone) lines.push(`"Tel: ${report.businessPhone}"`);
   lines.push(`"${report.title}"`);
   if (report.subtitle) lines.push(`"${report.subtitle}"`);
   if (report.dateRange) lines.push(`"Period: ${report.dateRange}"`);
@@ -83,7 +89,7 @@ export function exportToExcel(report: ReportData): void {
 // PDF EXPORT (using print-to-PDF via browser)
 // ============================================
 export function exportToPDF(report: ReportData): void {
-  const businessName = 'JJ Fresh Chemicals';
+  const businessName = report.businessName || 'JJ Fresh Chemicals';
   
   // Build HTML content for printing
   const tableRows = report.rows.map((row) => {
@@ -138,6 +144,17 @@ export function exportToPDF(report: ReportData): void {
           margin-bottom: 30px;
           border-bottom: 3px solid #10b981;
           padding-bottom: 20px;
+        }
+        .header-logo {
+          max-width: 90px;
+          max-height: 60px;
+          object-fit: contain;
+          margin-bottom: 8px;
+        }
+        .contact-line {
+          font-size: 12px;
+          color: #64748b;
+          margin-bottom: 6px;
         }
         .business-name {
           font-size: 28px;
@@ -265,7 +282,10 @@ export function exportToPDF(report: ReportData): void {
       <button class="print-button no-print" onclick="window.print()">Save as PDF / Print</button>
       
       <div class="header">
+        ${report.logoUrl ? `<img class="header-logo" src="${report.logoUrl}" alt="logo" />` : ''}
         <div class="business-name">${businessName}</div>
+        ${report.businessAddress ? `<div class="contact-line">${report.businessAddress}</div>` : ''}
+        ${report.businessPhone ? `<div class="contact-line">Tel: ${report.businessPhone}</div>` : ''}
         <div class="report-title">${report.title}</div>
         ${report.subtitle ? `<div class="subtitle">${report.subtitle}</div>` : ''}
       </div>

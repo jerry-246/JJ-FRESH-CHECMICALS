@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Home, ShoppingCart, Package, BarChart3, ClipboardList } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { InstallPrompt } from '../PWA/InstallPrompt';
+import { initTheme, toggleTheme, ThemeMode } from '../../utils/theme';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -16,15 +17,8 @@ export const Layout: React.FC<LayoutProps> = ({
   onPageChange,
 }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(false);
-
-  useEffect(() => {
-    if (isDarkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [isDarkMode]);
+  const [isDarkMode, setIsDarkMode] = useState<ThemeMode>(() => initTheme());
+  const dark = isDarkMode === 'dark';
 
   const pageTitles: Record<string, string> = {
     dashboard: 'Dashboard',
@@ -51,7 +45,7 @@ export const Layout: React.FC<LayoutProps> = ({
   };
 
   return (
-    <div className={`flex h-screen bg-slate-100 dark:bg-slate-900 ${isDarkMode ? 'dark' : ''}`}>
+    <div className={`flex h-screen bg-slate-100 dark:bg-slate-900 ${dark ? 'dark' : ''}`}>
       <Sidebar
         activePage={activePage}
         onPageChange={onPageChange}
@@ -62,8 +56,8 @@ export const Layout: React.FC<LayoutProps> = ({
       <div className="flex-1 flex flex-col min-w-0">
         <Header
           onMenuClick={() => setSidebarOpen(true)}
-          isDarkMode={isDarkMode}
-          onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
+          isDarkMode={dark}
+          onToggleDarkMode={() => setIsDarkMode((m) => toggleTheme(m))}
           pageTitle={pageTitles[activePage] || 'Dashboard'}
           onNavigate={(page) => { onPageChange(page); setSidebarOpen(false); }}
         />

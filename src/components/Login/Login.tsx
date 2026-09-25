@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ShoppingCart, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { ShoppingCart, Eye, EyeOff, AlertCircle, Moon, Sun } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { initTheme, toggleTheme, ThemeMode } from '../../utils/theme';
 
 export const Login: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -8,7 +9,13 @@ export const Login: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const { login } = useStore();
+  const [isDarkMode, setIsDarkMode] = useState<ThemeMode>(() => initTheme());
+  const { login, settings } = useStore();
+
+  const handleToggleDarkMode = () => {
+    const next = toggleTheme(isDarkMode);
+    setIsDarkMode(next);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,15 +36,32 @@ export const Login: React.FC = () => {
     }
   };
 
+  const businessName = settings.businessName || 'JJ Fresh Chemicals';
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-900 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
+        {/* Dark mode toggle */}
+        <div className="flex justify-end mb-2">
+          <button
+            onClick={handleToggleDarkMode}
+            className="p-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors text-slate-200"
+            title={isDarkMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {isDarkMode === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+          </button>
+        </div>
+
         {/* Logo and Title */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-emerald-500 rounded-2xl mb-4 shadow-lg shadow-emerald-500/30">
-            <ShoppingCart size={40} className="text-white" />
+          <div className="inline-flex items-center justify-center w-20 h-20 bg-emerald-500 rounded-2xl mb-4 shadow-lg shadow-emerald-500/30 overflow-hidden">
+            {settings.logoUrl ? (
+              <img src={settings.logoUrl} alt="logo" className="w-full h-full object-cover" />
+            ) : (
+              <ShoppingCart size={40} className="text-white" />
+            )}
           </div>
-          <h1 className="text-3xl font-bold text-white mb-2">JJ Fresh Chemicals</h1>
+          <h1 className="text-3xl font-bold text-white mb-2">{businessName}</h1>
           <p className="text-slate-400">Multi-Branch POS & Inventory System</p>
         </div>
 
@@ -118,7 +142,7 @@ export const Login: React.FC = () => {
 
         {/* Footer */}
         <p className="text-center text-slate-500 text-sm mt-6">
-          © 2024 JJ Fresh Chemicals. All rights reserved.
+          © 2024 {businessName}. All rights reserved.
         </p>
       </div>
     </div>

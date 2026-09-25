@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, RotateCcw } from 'lucide-react';
+import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, RotateCcw, Image as ImageIcon } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { uploadProductImage } from '../../services/api';
 
@@ -89,24 +89,33 @@ export const Settings: React.FC = () => {
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Business Logo
               </label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  try {
-                    const url = await uploadProductImage(file, 'logo');
-                    const updated = { ...formData, logoUrl: url };
-                    setFormData(updated);
-                    updateSettings(updated);
-                    setSaved(true);
-                    setTimeout(() => setSaved(false), 2000);
-                  } catch (err) {
-                  }
-                }}
-                className="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
-              />
+              <div className="flex items-center gap-4">
+                <div className="w-16 h-16 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-700 flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-600">
+                  {formData.logoUrl ? (
+                    <img src={formData.logoUrl} alt="Logo preview" className="w-full h-full object-cover" />
+                  ) : (
+                    <ImageIcon size={24} className="text-slate-400" />
+                  )}
+                </div>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const url = await uploadProductImage(file, 'logo');
+                      const updated = { ...formData, logoUrl: url };
+                      setFormData(updated);
+                      updateSettings(updated);
+                      setSaved(true);
+                      setTimeout(() => setSaved(false), 2000);
+                    } catch (err) {
+                    }
+                  }}
+                  className="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
+                />
+              </div>
             </div>
           </div>
         </div>

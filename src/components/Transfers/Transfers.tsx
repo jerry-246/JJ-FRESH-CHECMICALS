@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { ArrowLeftRight, Plus, Check, X, Clock, CheckCircle, ArrowRight } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 
 export const Transfers: React.FC = () => {
   const { stockTransfers, branches, products, currentUser, createTransfer, completeTransfer, cancelTransfer, branchStocks } = useStore();
   const [showNewTransfer, setShowNewTransfer] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [view, setView] = useState<ViewMode>('grid');
   const [formData, setFormData] = useState({
     fromBranchId: 'branch-1',
     toBranchId: 'branch-2',
@@ -74,6 +77,19 @@ export const Transfers: React.FC = () => {
     }
   };
 
+  const filteredTransfers = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim();
+    if (!term) return stockTransfers;
+    return stockTransfers.filter((t) => {
+      const from = branches.find((b) => b.id === t.fromBranchId)?.name || '';
+      const to = branches.find((b) => b.id === t.toBranchId)?.name || '';
+      const productNames = t.items
+        .map((i: any) => products.find((p) => p.id === i.productId)?.name || '')
+        .join(' ');
+      return `${from} ${to} ${t.status} ${t.notes || ''} ${productNames}`.toLowerCase().includes(term);
+    });
+  }, [stockTransfers, searchTerm, branches, products]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -83,16 +99,97 @@ export const Transfers: React.FC = () => {
         </div>
         <button
           onClick={() => setShowNewTransfer(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors"
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors self-start sm:self-auto"
         >
           <Plus size={18} />
           New Transfer
         </button>
       </div>
 
-      {/* Transfers List */}
+      {/* Search + View Toggle */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <SearchBox
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder="Search by branch, status, or product..."
+          />
+          <ViewToggle view={view} onChange={setView} className="self-start sm:self-auto" />
+        </div>
+      </div>
+
+      {view === 'list' && (
+        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 dark:bg-slate-700/50">
+                <tr>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Route</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Items</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                {filteredTransfers.map((transfer) => {
+                  const fromBranch = branches.find((b) => b.id === transfer.fromBranchId);
+                  const toBranch = branches.find((b) => b.id === transfer.toBranchId);
+                  return (
+                    <tr key={transfer.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
+                      <td className="px-4 py-4">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-medium text-slate-800 dark:text-white">{fromBranch?.name}</span>
+                          <ArrowRight size={14} className="text-slate-400" />
+                          <span className="font-medium text-slate-800 dark:text-white">{toBranch?.name}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                        {new Date(transfer.createdAt).toLocaleString()}
+                      </td>
+                      <td className="px-4 py-4 text-slate-600 dark:text-slate-400">
+                        {transfer.items.map((item: any) => products.find((p) => p.id === item.productId)?.name).filter(Boolean).join(', ')}
+                      </td>
+                      <td className="px-4 py-4">
+                        <span className="inline-flex items-center gap-1 capitalize text-sm font-medium">
+                          {getStatusIcon(transfer.status)}
+                          <span className={
+                            transfer.status === 'pending' ? 'text-yellow-600 dark:text-yellow-400' :
+                            transfer.status === 'completed' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
+                          }>{transfer.status}</span>
+                        </span>
+                      </td>
+                      <td className="px-4 py-4 text-right whitespace-nowrap">
+                        {transfer.status === 'pending' && (
+                          <>
+                            <button
+                              onClick={() => handleTransferComplete(transfer)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-xs font-medium mr-1"
+                            >
+                              <Check size={13} /> Complete
+                            </button>
+                            <button
+                              onClick={() => cancelTransfer(transfer.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-red-500 hover:bg-red-600 text-white rounded-lg text-xs font-medium"
+                            >
+                              <X size={13} /> Cancel
+                            </button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Transfers Card List */}
+      {view === 'grid' && (
       <div className="space-y-4">
-        {stockTransfers.map((transfer) => {
+        {filteredTransfers.map((transfer) => {
           const fromBranch = branches.find((b) => b.id === transfer.fromBranchId);
           const toBranch = branches.find((b) => b.id === transfer.toBranchId);
           return (
@@ -170,6 +267,7 @@ export const Transfers: React.FC = () => {
           );
         })}
       </div>
+      )}
 
       {/* New Transfer Modal */}
       {showNewTransfer && (

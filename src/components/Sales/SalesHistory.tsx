@@ -3,6 +3,7 @@ import { Search, Eye, Printer, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { printReceipt } from '../../utils/printReceipt';
+import { ViewToggle, ViewMode } from '../ui/Toolbar';
 
 export const SalesHistory: React.FC = () => {
   const { sales, branches, currentUser, products, customers, settings, getUserById } = useStore();
@@ -11,6 +12,7 @@ export const SalesHistory: React.FC = () => {
   const [branchFilter, setBranchFilter] = useState('all');
   const [paymentFilter, setPaymentFilter] = useState('all');
   const [selectedSale, setSelectedSale] = useState<any>(null);
+  const [view, setView] = useState<ViewMode>('list');
 
   const userBranchId = currentUser?.branchId;
   const isAdmin = currentUser?.role === 'admin';
@@ -73,6 +75,7 @@ export const SalesHistory: React.FC = () => {
       businessName: settings.businessName,
       businessAddress: settings.businessAddress,
       businessPhone: settings.businessPhone,
+      logoUrl: settings.logoUrl,
       branchName: branch?.name,
       invoiceNumber: sale.invoiceNumber,
       dateTime: new Date(sale.createdAt).toLocaleString(),
@@ -178,10 +181,69 @@ export const SalesHistory: React.FC = () => {
             <option value="bank">Bank</option>
             <option value="credit">Credit</option>
           </select>
+          <ViewToggle view={view} onChange={setView} className="self-start sm:self-auto" />
         </div>
       </div>
 
+      {/* Sales Grid */}
+      {view === 'grid' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+          {filteredSales.map((sale) => {
+            const branch = branches.find((b) => b.id === sale.branchId);
+            const cashier = getUserById(sale.userId);
+            return (
+              <div
+                key={sale.id}
+                className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700 flex flex-col"
+              >
+                <div className="flex items-start justify-between mb-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-800 dark:text-white text-sm truncate">{sale.invoiceNumber}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {new Date(sale.createdAt).toLocaleDateString()} {new Date(sale.createdAt).toLocaleTimeString()}
+                    </p>
+                  </div>
+                  <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium shrink-0 ${getPaymentMethodColor(sale.paymentMethod)}`}>
+                    {getPaymentMethodLabel(sale.paymentMethod)}
+                  </span>
+                </div>
+                <div className="space-y-1 text-xs text-slate-500 mb-3">
+                  {isAdmin && branch && <p>Branch: {branch.name}</p>}
+                  {cashier && <p>Cashier: {cashier.firstName} {cashier.lastName}</p>}
+                </div>
+                <div className="flex items-end justify-between mt-auto pt-3 border-t border-slate-100 dark:border-slate-700">
+                  <div>
+                    <p className="text-xs text-slate-500">Total</p>
+                    <p className="font-bold text-slate-800 dark:text-white">{formatCurrency(sale.totalAmount)}</p>
+                    {isAdmin && sale.profit !== undefined && (
+                      <p className="text-xs text-emerald-600">Profit: {formatCurrency(sale.profit)}</p>
+                    )}
+                  </div>
+                  <div className="flex gap-1">
+                    <button
+                      onClick={() => setSelectedSale(sale)}
+                      className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                      title="View details"
+                    >
+                      <Eye size={16} />
+                    </button>
+                    <button
+                      onClick={() => handlePrintReceipt(sale)}
+                      className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                      title="Print receipt"
+                    >
+                      <Printer size={16} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* Sales Table */}
+      {view === 'list' && (
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -273,6 +335,7 @@ export const SalesHistory: React.FC = () => {
           </table>
         </div>
       </div>
+      )}
 
       {/* Sale Detail Modal */}
       {selectedSale && (

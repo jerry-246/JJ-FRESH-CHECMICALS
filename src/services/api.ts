@@ -336,10 +336,11 @@ export const api = {
   async login(username: string, password: string): Promise<User> {
     guardConfigured();
     await bootstrap();
+    const name = username.trim().toLowerCase();
     const { data: user, error } = await supabase
       .from('users')
       .select('*')
-      .eq('username', username)
+      .ilike('username', name)
       .eq('is_active', true)
       .maybeSingle();
     if (error) throw error;
@@ -347,7 +348,7 @@ export const api = {
       const { data: anyUser } = await supabase
         .from('users')
         .select('is_active')
-        .eq('username', username)
+        .ilike('username', name)
         .maybeSingle();
       if (!anyUser) throw new Error('No account found. Check your username.');
       if (!anyUser.is_active) throw new Error('This account is deactivated. Please contact your administrator.');

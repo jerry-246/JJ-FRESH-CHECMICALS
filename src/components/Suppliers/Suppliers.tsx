@@ -1,17 +1,19 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Edit2, Truck, X, Save, Phone, Mail, MapPin } from 'lucide-react';
+import { Plus, Edit2, Truck, X, Save, Phone, Mail, MapPin, Power, Trash2 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { Supplier } from '../../types';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { FormError } from '../ui/FormError';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 export const Suppliers: React.FC = () => {
-  const { suppliers, currentUser, addSupplier, updateSupplier } = useStore();
+  const { suppliers, products, currentUser, addSupplier, updateSupplier, activateSupplier, deactivateSupplier, deleteSupplier } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [view, setView] = useState<ViewMode>('grid');
   const [error, setError] = useState('');
+  const [confirmAction, setConfirmAction] = useState<{ type: 'deactivate' | 'activate' | 'delete'; supplier: Supplier } | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     contactPerson: '',
@@ -32,6 +34,40 @@ export const Suppliers: React.FC = () => {
       (s.email || '').toLowerCase().includes(term)
     );
   }, [suppliers, searchTerm]);
+
+  const confirmDialog = useMemo(() => {
+    if (!confirmAction) return null;
+    const { type, supplier } = confirmAction;
+    if (type === 'activate') {
+      return {
+        title: 'Activate supplier',
+        message: `Activate "${supplier.name}" again? They will be available for new products and appear in lists.`,
+        confirmLabel: 'Activate',
+        tone: 'primary' as const,
+        onConfirm: () => { activateSupplier(supplier.id); setConfirmAction(null); },
+      };
+    }
+    if (type === 'deactivate') {
+      return {
+        title: 'Deactivate supplier',
+        message: `Deactivate "${supplier.name}"? They will be hidden from new selections, but their history and linked products stay intact.`,
+        confirmLabel: 'Deactivate',
+        tone: 'danger' as const,
+        onConfirm: () => { deactivateSupplier(supplier.id); setConfirmAction(null); },
+      };
+    }
+    const linkedCount = products.filter((p) => p.supplierId === supplier.id).length;
+    const linkNote = linkedCount > 0
+      ? `${linkedCount} product(s) are linked to this supplier. Deleting it leaves those products without a supplier ("Unknown"). `
+      : '';
+    return {
+      title: 'Delete supplier permanently?',
+      message: `${linkNote}Deleting removes the supplier record entirely. Deactivating is safer than deleting.`,
+      confirmLabel: 'Yes, delete',
+      tone: 'danger' as const,
+      onConfirm: () => { deleteSupplier(supplier.id); setConfirmAction(null); },
+    };
+  }, [confirmAction, products, activateSupplier, deactivateSupplier, deleteSupplier]);
 
   const openModal = (supplier?: Supplier) => {
     setError('');
@@ -132,11 +168,18 @@ export const Suppliers: React.FC = () => {
                   <tr key={supplier.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-blue-100 dark:bg-blue-900/30 rounded-lg flex items-center justify-center shrink-0">
-                          <Truck size={18} className="text-blue-600 dark:text-blue-400" />
+                        <div className={`w-10 h-10 ${supplier.isActive ? 'bg-blue-100 dark:bg-blue-900/30' : 'bg-slate-100 dark:bg-slate-700'} rounded-lg flex items-center justify-center shrink-0`}>
+                          <Truck size={18} className={supplier.isActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'} />
                         </div>
                         <div className="min-w-0">
-                          <p className="font-medium text-slate-800 dark:text-white truncate">{supplier.name}</p>
+                          <p className="font-medium text-slate-800 dark:text-white truncate flex items-center gap-2">
+                            {supplier.name}
+                            {!supplier.isActive && (
+                              <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300">
+                                Inactive
+                              </span>
+                            )}
+                          </p>
                           <p className="text-xs text-slate-500">{supplier.contactPerson}</p>
                         </div>
                       </div>
@@ -146,17 +189,43 @@ export const Suppliers: React.FC = () => {
                     <td className="px-4 py-4 text-slate-600 dark:text-slate-400 hidden lg:table-cell max-w-xs truncate">{supplier.address}</td>
                     {isAdmin && (
                       <td className="px-4 py-4 text-right">
-                        <button
-                          onClick={() => openModal(supplier)}
-                          className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
-                        >
-                          <Edit2 size={16} />
-                        </button>
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => openModal(supplier)}
+                            title="Edit supplier"
+                            className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                          >
+                            <Edit2 size={16} />
+                          </button>
+                          <button
+                            onClick={() => setConfirmAction({ type: supplier.isActive ? 'deactivate' : 'activate', supplier })}
+                            title={supplier.isActive ? 'Deactivate supplier' : 'Activate supplier'}
+                            className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded-lg"
+                          >
+                            <Power size={16} />
+                          </button>
+                          <button
+                            onClick={() => setConfirmAction({ type: 'delete', supplier })}
+                            title="Delete supplier"
+                            className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>
                 ))}
               </tbody>
+              {filteredSuppliers.length === 0 && (
+                <tbody>
+                  <tr>
+                    <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
+                      {searchTerm ? 'No suppliers match your search.' : 'No suppliers yet. Add your first supplier to get started.'}
+                    </td>
+                  </tr>
+                </tbody>
+              )}
             </table>
           </div>
         </div>
@@ -167,25 +236,51 @@ export const Suppliers: React.FC = () => {
         {filteredSuppliers.map((supplier) => (
           <div
             key={supplier.id}
-            className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-200 dark:border-slate-700 hover:shadow-md transition-shadow"
+            className={`bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border dark:border-slate-700 hover:shadow-md transition-shadow ${
+              supplier.isActive ? 'border-slate-200' : 'border-slate-200 opacity-70'
+            }`}
           >
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 rounded-lg flex items-center justify-center">
-                  <Truck size={24} className="text-blue-600 dark:text-blue-400" />
+                <div className={`w-12 h-12 ${supplier.isActive ? 'bg-blue-100 dark:bg-blue-900/30' : 'bg-slate-100 dark:bg-slate-700'} rounded-lg flex items-center justify-center`}>
+                  <Truck size={24} className={supplier.isActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'} />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-slate-800 dark:text-white">{supplier.name}</h3>
+                  <h3 className="font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+                    {supplier.name}
+                    {!supplier.isActive && (
+                      <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300">
+                        Inactive
+                      </span>
+                    )}
+                  </h3>
                   <p className="text-sm text-slate-500">Contact: {supplier.contactPerson}</p>
                 </div>
               </div>
               {isAdmin && (
-                <button
-                  onClick={() => openModal(supplier)}
-                  className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
-                >
-                  <Edit2 size={16} />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => openModal(supplier)}
+                    title="Edit supplier"
+                    className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                  >
+                    <Edit2 size={16} />
+                  </button>
+                  <button
+                    onClick={() => setConfirmAction({ type: supplier.isActive ? 'deactivate' : 'activate', supplier })}
+                    title={supplier.isActive ? 'Deactivate supplier' : 'Activate supplier'}
+                    className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded-lg"
+                  >
+                    <Power size={16} />
+                  </button>
+                  <button
+                    onClick={() => setConfirmAction({ type: 'delete', supplier })}
+                    title="Delete supplier"
+                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
               )}
             </div>
             <div className="space-y-2 text-sm">
@@ -205,6 +300,12 @@ export const Suppliers: React.FC = () => {
           </div>
         ))}
       </div>
+      )}
+
+      {view === 'grid' && filteredSuppliers.length === 0 && (
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-10 text-center text-slate-500 border border-slate-200 dark:border-slate-700">
+          {searchTerm ? 'No suppliers match your search.' : 'No suppliers yet. Add your first supplier to get started.'}
+        </div>
       )}
 
       {showModal && (
@@ -254,6 +355,18 @@ export const Suppliers: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {confirmDialog && (
+        <ConfirmDialog
+          isOpen
+          title={confirmDialog.title}
+          message={confirmDialog.message}
+          confirmLabel={confirmDialog.confirmLabel}
+          tone={confirmDialog.tone}
+          onConfirm={confirmDialog.onConfirm}
+          onCancel={() => setConfirmAction(null)}
+        />
       )}
     </div>
   );

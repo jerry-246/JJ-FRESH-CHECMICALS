@@ -370,7 +370,7 @@ export const Products: React.FC = () => {
               className="w-full min-w-0 truncate sm:w-auto px-3 sm:px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none text-sm sm:text-base"
             >
               <option value="all">All Categories</option>
-              {categories.map((cat) => (
+              {categories.filter((c) => c.isActive).map((cat) => (
                 <option key={cat.id} value={cat.id}>
                   {cat.name}
                 </option>
@@ -382,7 +382,7 @@ export const Products: React.FC = () => {
               className="w-full min-w-0 truncate sm:w-auto sm:max-w-[220px] px-3 sm:px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none text-sm sm:text-base"
             >
               <option value="all">All Suppliers</option>
-              {suppliers.map((sup) => (
+              {suppliers.filter((s) => s.isActive).map((sup) => (
                 <option key={sup.id} value={sup.id}>
                   {sup.name}
                 </option>
@@ -656,7 +656,7 @@ export const Products: React.FC = () => {
                     }
                     className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
                   >
-                    {categories.map((cat) => (
+                    {categories.filter((c) => c.isActive).map((cat) => (
                       <option key={cat.id} value={cat.id}>
                         {cat.name}
                       </option>
@@ -675,7 +675,7 @@ export const Products: React.FC = () => {
                     }
                     className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
                   >
-                    {suppliers.map((sup) => (
+                    {suppliers.filter((s) => s.isActive).map((sup) => (
                       <option key={sup.id} value={sup.id}>
                         {sup.name}
                       </option>

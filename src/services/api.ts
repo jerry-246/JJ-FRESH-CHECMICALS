@@ -481,6 +481,19 @@ export const api = {
   async saveCategory(category: Category) { await runOps([{ id: opId(), mode: 'upsert', table: 'categories', row: categoryToDb(category) }]); },
   async saveSupplier(supplier: Supplier) { await runOps([{ id: opId(), mode: 'upsert', table: 'suppliers', row: supplierToDb(supplier) }]); },
   async saveCustomer(customer: Customer) { await runOps([{ id: opId(), mode: 'upsert', table: 'customers', row: customerToDb(customer) }]); },
+
+  async deleteCategory(id: string) {
+    const { error } = await supabase.from('categories').delete().eq('id', id);
+    if (error) throw error;
+  },
+  async deleteSupplier(id: string) {
+    const { error } = await supabase.from('suppliers').delete().eq('id', id);
+    if (error) throw error;
+  },
+  async deleteCustomer(id: string) {
+    const { error } = await supabase.from('customers').delete().eq('id', id);
+    if (error) throw error;
+  },
   async saveProduct(product: Product) { await runOps([{ id: opId(), mode: 'upsert', table: 'products', row: productToDb(product) }]); },
 
   /** Permanently removes a product and all of its related rows from the DB. */

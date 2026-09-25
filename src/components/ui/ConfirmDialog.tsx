@@ -1,11 +1,12 @@
 import React from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Info } from 'lucide-react';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
   title: string;
   message: string;
   confirmLabel?: string;
+  tone?: 'danger' | 'primary';
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -15,22 +16,37 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   title,
   message,
   confirmLabel = 'Delete',
+  tone = 'danger',
   onConfirm,
   onCancel,
 }) => {
   if (!isOpen) return null;
+  const danger = tone === 'danger';
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onCancel}>
+    <div
+      className="fixed inset-0 bg-black/50 z-50 overflow-y-auto flex items-start justify-center p-4"
+      onClick={onCancel}
+    >
       <div
-        className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-sm shadow-xl"
+        className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-sm my-auto shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-6 text-center">
-          <div className="inline-flex items-center justify-center w-14 h-14 bg-red-100 dark:bg-red-900/30 rounded-full mb-4">
-            <AlertTriangle size={28} className="text-red-500" />
+          <div
+            className={`inline-flex items-center justify-center w-14 h-14 rounded-full mb-4 ${
+              danger
+                ? 'bg-red-100 dark:bg-red-900/30'
+                : 'bg-emerald-100 dark:bg-emerald-900/30'
+            }`}
+          >
+            {danger ? (
+              <AlertTriangle size={28} className="text-red-500" />
+            ) : (
+              <Info size={28} className="text-emerald-500" />
+            )}
           </div>
           <h3 className="text-lg font-semibold text-slate-800 dark:text-white mb-2">{title}</h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{message}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">{message}</p>
         </div>
         <div className="flex gap-3 p-4 pt-0">
           <button
@@ -41,7 +57,11 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           </button>
           <button
             onClick={onConfirm}
-            className="flex-1 px-4 py-2 bg-red-500 hover:bg-red-600 text-white text-sm font-medium rounded-lg transition-colors"
+            className={`flex-1 px-4 py-2 text-white text-sm font-medium rounded-lg transition-colors ${
+              danger
+                ? 'bg-red-500 hover:bg-red-600'
+                : 'bg-emerald-500 hover:bg-emerald-600'
+            }`}
           >
             {confirmLabel}
           </button>

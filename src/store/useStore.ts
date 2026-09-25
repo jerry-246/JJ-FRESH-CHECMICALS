@@ -132,14 +132,23 @@ interface POSState {
   // Category Management
   addCategory: (category: Category) => void;
   updateCategory: (id: string, updates: Partial<Category>) => void;
+  activateCategory: (id: string) => void;
+  deactivateCategory: (id: string) => void;
+  deleteCategory: (id: string) => void;
 
   // Supplier Management
   addSupplier: (supplier: Supplier) => void;
   updateSupplier: (id: string, updates: Partial<Supplier>) => void;
+  activateSupplier: (id: string) => void;
+  deactivateSupplier: (id: string) => void;
+  deleteSupplier: (id: string) => void;
 
   // Customer Management
   addCustomer: (customer: Customer) => void;
   updateCustomer: (id: string, updates: Partial<Customer>) => void;
+  activateCustomer: (id: string) => void;
+  deactivateCustomer: (id: string) => void;
+  deleteCustomer: (id: string) => void;
 
   // Product Management
   addProduct: (product: Product, initialStock?: { branchId: string; quantity: number }) => void;
@@ -510,6 +519,53 @@ export const useStore = create<POSState>()((set, get) => ({
     });
   },
 
+  activateCategory: (id) => {
+    const category = get().categories.find((c) => c.id === id);
+    if (!category) return;
+    const updated = { ...category, isActive: true };
+    set((state) => ({
+      categories: state.categories.map((c) => (c.id === id ? updated : c)),
+    }));
+    notifySuccess(`Category "${updated.name}" activated.`, 'Categories');
+    void api.saveCategory(updated).catch((err) => {
+      reportError(err, 'Save category');
+      set((state) => ({
+        categories: state.categories.map((c) => (c.id === id && c === updated ? category : c)),
+      }));
+    });
+  },
+
+  deactivateCategory: (id) => {
+    const category = get().categories.find((c) => c.id === id);
+    if (!category) return;
+    const updated = { ...category, isActive: false };
+    set((state) => ({
+      categories: state.categories.map((c) => (c.id === id ? updated : c)),
+    }));
+    notifySuccess(`Category "${updated.name}" deactivated. Its products are kept, but the category is hidden.`, 'Categories');
+    void api.saveCategory(updated).catch((err) => {
+      reportError(err, 'Save category');
+      set((state) => ({
+        categories: state.categories.map((c) => (c.id === id && c === updated ? category : c)),
+      }));
+    });
+  },
+
+  deleteCategory: (id) => {
+    const category = get().categories.find((c) => c.id === id);
+    if (!category) return;
+    set((state) => ({ categories: state.categories.filter((c) => c.id !== id) }));
+    notifySuccess(`Category "${category.name}" deleted.`, 'Categories');
+    void api.deleteCategory(id).catch((err) => {
+      reportError(err, 'Delete category');
+      set((state) => ({
+        categories: state.categories.some((c) => c.id === id)
+          ? state.categories
+          : [...state.categories, category],
+      }));
+    });
+  },
+
   // Supplier Management
   addSupplier: (supplier) => {
     set((state) => ({
@@ -540,6 +596,53 @@ export const useStore = create<POSState>()((set, get) => ({
     });
   },
 
+  activateSupplier: (id) => {
+    const supplier = get().suppliers.find((s) => s.id === id);
+    if (!supplier) return;
+    const updated = { ...supplier, isActive: true };
+    set((state) => ({
+      suppliers: state.suppliers.map((s) => (s.id === id ? updated : s)),
+    }));
+    notifySuccess(`Supplier "${updated.name}" activated.`, 'Suppliers');
+    void api.saveSupplier(updated).catch((err) => {
+      reportError(err, 'Save supplier');
+      set((state) => ({
+        suppliers: state.suppliers.map((s) => (s.id === id && s === updated ? supplier : s)),
+      }));
+    });
+  },
+
+  deactivateSupplier: (id) => {
+    const supplier = get().suppliers.find((s) => s.id === id);
+    if (!supplier) return;
+    const updated = { ...supplier, isActive: false };
+    set((state) => ({
+      suppliers: state.suppliers.map((s) => (s.id === id ? updated : s)),
+    }));
+    notifySuccess(`Supplier "${updated.name}" deactivated. Existing products stay linked to it.`, 'Suppliers');
+    void api.saveSupplier(updated).catch((err) => {
+      reportError(err, 'Save supplier');
+      set((state) => ({
+        suppliers: state.suppliers.map((s) => (s.id === id && s === updated ? supplier : s)),
+      }));
+    });
+  },
+
+  deleteSupplier: (id) => {
+    const supplier = get().suppliers.find((s) => s.id === id);
+    if (!supplier) return;
+    set((state) => ({ suppliers: state.suppliers.filter((s) => s.id !== id) }));
+    notifySuccess(`Supplier "${supplier.name}" deleted.`, 'Suppliers');
+    void api.deleteSupplier(id).catch((err) => {
+      reportError(err, 'Delete supplier');
+      set((state) => ({
+        suppliers: state.suppliers.some((s) => s.id === id)
+          ? state.suppliers
+          : [...state.suppliers, supplier],
+      }));
+    });
+  },
+
   // Customer Management
   addCustomer: (customer) => {
     set((state) => ({
@@ -566,6 +669,53 @@ export const useStore = create<POSState>()((set, get) => ({
       reportError(err, 'Save customer');
       set((state) => ({
         customers: state.customers.map((c) => (c.id === id && c === updated ? customer : c)),
+      }));
+    });
+  },
+
+  activateCustomer: (id) => {
+    const customer = get().customers.find((c) => c.id === id);
+    if (!customer) return;
+    const updated = { ...customer, isActive: true };
+    set((state) => ({
+      customers: state.customers.map((c) => (c.id === id ? updated : c)),
+    }));
+    notifySuccess(`Customer "${updated.name}" activated.`, 'Customers');
+    void api.saveCustomer(updated).catch((err) => {
+      reportError(err, 'Save customer');
+      set((state) => ({
+        customers: state.customers.map((c) => (c.id === id && c === updated ? customer : c)),
+      }));
+    });
+  },
+
+  deactivateCustomer: (id) => {
+    const customer = get().customers.find((c) => c.id === id);
+    if (!customer) return;
+    const updated = { ...customer, isActive: false };
+    set((state) => ({
+      customers: state.customers.map((c) => (c.id === id ? updated : c)),
+    }));
+    notifySuccess(`Customer "${updated.name}" deactivated. Purchase history is kept.`, 'Customers');
+    void api.saveCustomer(updated).catch((err) => {
+      reportError(err, 'Save customer');
+      set((state) => ({
+        customers: state.customers.map((c) => (c.id === id && c === updated ? customer : c)),
+      }));
+    });
+  },
+
+  deleteCustomer: (id) => {
+    const customer = get().customers.find((c) => c.id === id);
+    if (!customer) return;
+    set((state) => ({ customers: state.customers.filter((c) => c.id !== id) }));
+    notifySuccess(`Customer "${customer.name}" deleted.`, 'Customers');
+    void api.deleteCustomer(id).catch((err) => {
+      reportError(err, 'Delete customer');
+      set((state) => ({
+        customers: state.customers.some((c) => c.id === id)
+          ? state.customers
+          : [...state.customers, customer],
       }));
     });
   },

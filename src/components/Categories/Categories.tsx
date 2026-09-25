@@ -1,14 +1,15 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Edit2, FolderTree, ArrowLeft, X, Save } from 'lucide-react';
+import { Plus, Edit2, FolderTree, ArrowLeft, X, Save, Power, Trash2 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { Category } from '../../types';
 import { formatCurrency } from '../../data/seedData';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ProductThumb } from '../ui/ProductThumb';
 import { FormError } from '../ui/FormError';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 export const Categories: React.FC = () => {
-  const { categories, products, branchStocks, currentUser, addCategory, updateCategory } = useStore();
+  const { categories, products, branchStocks, currentUser, addCategory, updateCategory, activateCategory, deactivateCategory, deleteCategory } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -17,6 +18,7 @@ export const Categories: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
   const [productSearch, setProductSearch] = useState('');
   const [error, setError] = useState('');
+  const [confirmAction, setConfirmAction] = useState<{ type: 'deactivate' | 'activate' | 'delete'; category: Category } | null>(null);
 
   const isAdmin = currentUser?.role === 'admin';
 
@@ -62,6 +64,43 @@ export const Categories: React.FC = () => {
       (c.description || '').toLowerCase().includes(term)
     );
   }, [categories, searchTerm]);
+
+  const confirmDialog = useMemo(() => {
+    if (!confirmAction) return null;
+    const { type, category } = confirmAction;
+    const linkedCount = getProductCount(category.id);
+    if (type === 'activate') {
+      return {
+        title: 'Activate category',
+        message: `Activate "${category.name}"? It will become selectable for products again.`,
+        confirmLabel: 'Activate',
+        tone: 'primary' as const,
+        onConfirm: () => { activateCategory(category.id); setConfirmAction(null); },
+      };
+    }
+    if (type === 'deactivate') {
+      const linkNote = linkedCount > 0
+        ? `${linkedCount} product(s) are currently in this category. Deactivating only hides the category; those products are untouched and keep their category. `
+        : '';
+      return {
+        title: 'Deactivate category',
+        message: `${linkNote}Deactivate "${category.name}"? Products in it are NOT deleted and remain available.`,
+        confirmLabel: 'Deactivate',
+        tone: 'danger' as const,
+        onConfirm: () => { deactivateCategory(category.id); setConfirmAction(null); },
+      };
+    }
+    const linkNote = linkedCount > 0
+      ? `${linkedCount} product(s) are linked to this category. Deleting it will remove the category from those products (they will show "No category"). `
+      : '';
+    return {
+      title: 'Delete category permanently?',
+      message: `${linkNote}This action is critical: the products themselves are NOT deleted, but they lose this category. If you are unsure, deactivate instead.`,
+      confirmLabel: 'Yes, delete',
+      tone: 'danger' as const,
+      onConfirm: () => { deleteCategory(category.id); setConfirmAction(null); },
+    };
+  }, [confirmAction, getProductCount, activateCategory, deactivateCategory, deleteCategory]);
 
   const openModal = (category?: Category) => {
     setError('');
@@ -244,10 +283,17 @@ export const Categories: React.FC = () => {
                 >
                   <td className="px-4 py-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg flex items-center justify-center shrink-0">
-                        <FolderTree size={18} className="text-emerald-600 dark:text-emerald-400" />
+                      <div className={`w-10 h-10 ${category.isActive ? 'bg-emerald-100 dark:bg-emerald-900/30' : 'bg-slate-100 dark:bg-slate-700'} rounded-lg flex items-center justify-center shrink-0`}>
+                        <FolderTree size={18} className={category.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'} />
                       </div>
-                      <span className="font-medium text-slate-800 dark:text-white">{category.name}</span>
+                      <span className="font-medium text-slate-800 dark:text-white flex items-center gap-2">
+                        {category.name}
+                        {!category.isActive && (
+                          <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300">
+                            Inactive
+                          </span>
+                        )}
+                      </span>
                     </div>
                   </td>
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-400 hidden sm:table-cell max-w-xs truncate">
@@ -256,17 +302,43 @@ export const Categories: React.FC = () => {
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-400">{getProductCount(category.id)}</td>
                   {isAdmin && (
                     <td className="px-4 py-4 text-right">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); openModal(category); }}
-                        className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
-                      >
-                        <Edit2 size={16} />
-                      </button>
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); openModal(category); }}
+                          title="Edit category"
+                          className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                        >
+                          <Edit2 size={16} />
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setConfirmAction({ type: category.isActive ? 'deactivate' : 'activate', category }); }}
+                          title={category.isActive ? 'Deactivate category' : 'Activate category'}
+                          className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded-lg"
+                        >
+                          <Power size={16} />
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setConfirmAction({ type: 'delete', category }); }}
+                          title="Delete category"
+                          className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
                     </td>
                   )}
                 </tr>
               ))}
             </tbody>
+            {filteredCategories.length === 0 && (
+              <tbody>
+                <tr>
+                  <td colSpan={4} className="px-4 py-10 text-center text-slate-500">
+                    {searchTerm ? 'No categories match your search.' : 'No categories yet. Add your first category to get started.'}
+                  </td>
+                </tr>
+              </tbody>
+            )}
           </table>
         </div>
       )}
@@ -281,11 +353,18 @@ export const Categories: React.FC = () => {
           >
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg flex items-center justify-center">
-                  <FolderTree size={24} className="text-emerald-600 dark:text-emerald-400" />
+                <div className={`w-12 h-12 ${category.isActive ? 'bg-emerald-100 dark:bg-emerald-900/30' : 'bg-slate-100 dark:bg-slate-700'} rounded-lg flex items-center justify-center`}>
+                  <FolderTree size={24} className={category.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'} />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-slate-800 dark:text-white">{category.name}</h3>
+                  <h3 className="font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+                    {category.name}
+                    {!category.isActive && (
+                      <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300">
+                        Inactive
+                      </span>
+                    )}
+                  </h3>
                   <p className="text-sm text-slate-500">{getProductCount(category.id)} products</p>
                 </div>
               </div>
@@ -293,9 +372,24 @@ export const Categories: React.FC = () => {
                 <div className="flex items-center gap-1">
                   <button
                     onClick={(e) => { e.stopPropagation(); openModal(category); }}
+                    title="Edit category"
                     className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
                   >
                     <Edit2 size={16} />
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setConfirmAction({ type: category.isActive ? 'deactivate' : 'activate', category }); }}
+                    title={category.isActive ? 'Deactivate category' : 'Activate category'}
+                    className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded-lg"
+                  >
+                    <Power size={16} />
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setConfirmAction({ type: 'delete', category }); }}
+                    title="Delete category"
+                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                  >
+                    <Trash2 size={16} />
                   </button>
                 </div>
               )}
@@ -365,6 +459,24 @@ export const Categories: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {view === 'grid' && !selectedCategory && filteredCategories.length === 0 && (
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-10 text-center text-slate-500 border border-slate-200 dark:border-slate-700">
+          {searchTerm ? 'No categories match your search.' : 'No categories yet. Add your first category to get started.'}
+        </div>
+      )}
+
+      {confirmDialog && (
+        <ConfirmDialog
+          isOpen
+          title={confirmDialog.title}
+          message={confirmDialog.message}
+          confirmLabel={confirmDialog.confirmLabel}
+          tone={confirmDialog.tone}
+          onConfirm={confirmDialog.onConfirm}
+          onCancel={() => setConfirmAction(null)}
+        />
       )}
     </div>
   );

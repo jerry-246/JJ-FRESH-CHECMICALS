@@ -1,24 +1,28 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Edit2, Users, X, Save, Mail } from 'lucide-react';
+import { Plus, Edit2, Users, X, Save, Mail, Power, Trash2 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { Customer } from '../../types';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { FormError } from '../ui/FormError';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 export const Customers: React.FC = () => {
-  const { customers, sales, creditSales, addCustomer, updateCustomer } = useStore();
+  const { customers, sales, creditSales, currentUser, addCustomer, updateCustomer, activateCustomer, deactivateCustomer, deleteCustomer } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [view, setView] = useState<ViewMode>('grid');
   const [error, setError] = useState('');
+  const [confirmAction, setConfirmAction] = useState<{ type: 'deactivate' | 'activate' | 'delete'; customer: Customer } | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
     email: '',
     address: '',
   });
+
+  const isAdmin = currentUser?.role === 'admin';
 
   // Dynamically calculate each customer's credit balance and total purchases
   // from actual sales and credit records (not from stored fields)
@@ -47,6 +51,41 @@ export const Customers: React.FC = () => {
       (c.email || '').toLowerCase().includes(term)
     );
   }, [customers, searchTerm]);
+
+  const confirmDialog = useMemo(() => {
+    if (!confirmAction) return null;
+    const { type, customer } = confirmAction;
+    const stats = customerStats[customer.id] || { totalPurchases: 0, creditBalance: 0 };
+    const saleCount = sales.filter((s) => s.customerId === customer.id && !s.isReturned).length;
+    if (type === 'activate') {
+      return {
+        title: 'Activate customer',
+        message: `Activate "${customer.name}" again? They will become available for new sales and appear in lists.`,
+        confirmLabel: 'Activate',
+        tone: 'primary' as const,
+        onConfirm: () => { activateCustomer(customer.id); setConfirmAction(null); },
+      };
+    }
+    if (type === 'deactivate') {
+      return {
+        title: 'Deactivate customer',
+        message: `Deactivate "${customer.name}"? They will be hidden from new sales and lists, but their purchase and credit history is kept intact.`,
+        confirmLabel: 'Deactivate',
+        tone: 'danger' as const,
+        onConfirm: () => { deactivateCustomer(customer.id); setConfirmAction(null); },
+      };
+    }
+    const historyNote = saleCount > 0 || stats.creditBalance > 0
+      ? `This customer has ${saleCount} sale(s) totalling ${formatCurrency(stats.totalPurchases)} and a credit balance of ${formatCurrency(stats.creditBalance)}. `
+      : '';
+    return {
+      title: 'Delete customer permanently?',
+      message: `${historyNote}Deleting removes the record entirely - their past sales will show as walk-in customers and outstanding credit will be unsettled. Deactivating is safer than deleting.`,
+      confirmLabel: 'Yes, delete',
+      tone: 'danger' as const,
+      onConfirm: () => { deleteCustomer(customer.id); setConfirmAction(null); },
+    };
+  }, [confirmAction, customerStats, sales, activateCustomer, deactivateCustomer, deleteCustomer]);
 
   const openModal = (customer?: Customer) => {
     setError('');
@@ -147,11 +186,18 @@ export const Customers: React.FC = () => {
                   <tr key={customer.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/30 rounded-full flex items-center justify-center shrink-0">
-                          <Users size={18} className="text-purple-600 dark:text-purple-400" />
+                        <div className={`w-10 h-10 ${customer.isActive ? 'bg-purple-100 dark:bg-purple-900/30' : 'bg-slate-100 dark:bg-slate-700'} rounded-full flex items-center justify-center shrink-0`}>
+                          <Users size={18} className={customer.isActive ? 'text-purple-600 dark:text-purple-400' : 'text-slate-400'} />
                         </div>
                         <div className="min-w-0">
-                          <p className="font-medium text-slate-800 dark:text-white truncate">{customer.name}</p>
+                          <p className="font-medium text-slate-800 dark:text-white truncate flex items-center gap-2">
+                            {customer.name}
+                            {!customer.isActive && (
+                              <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300">
+                                Inactive
+                              </span>
+                            )}
+                          </p>
                           <p className="text-xs text-slate-500">{customer.phone}</p>
                         </div>
                       </div>
@@ -165,16 +211,46 @@ export const Customers: React.FC = () => {
                       </span>
                     </td>
                     <td className="px-4 py-4 text-right">
-                      <button
-                        onClick={() => openModal(customer)}
-                        className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
-                      >
-                        <Edit2 size={16} />
-                      </button>
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => openModal(customer)}
+                          title="Edit customer"
+                          className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                        >
+                          <Edit2 size={16} />
+                        </button>
+                        {isAdmin && (
+                          <>
+                            <button
+                              onClick={() => setConfirmAction({ type: customer.isActive ? 'deactivate' : 'activate', customer })}
+                              title={customer.isActive ? 'Deactivate customer' : 'Activate customer'}
+                              className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded-lg"
+                            >
+                              <Power size={16} />
+                            </button>
+                            <button
+                              onClick={() => setConfirmAction({ type: 'delete', customer })}
+                              title="Delete customer"
+                              className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
+              {filteredCustomers.length === 0 && (
+                <tbody>
+                  <tr>
+                    <td colSpan={4} className="px-4 py-10 text-center text-slate-500">
+                      {searchTerm ? 'No customers match your search.' : 'No customers yet. Add your first customer to get started.'}
+                    </td>
+                  </tr>
+                </tbody>
+              )}
             </table>
           </div>
         </div>
@@ -185,24 +261,54 @@ export const Customers: React.FC = () => {
         {filteredCustomers.map((customer) => (
           <div
             key={customer.id}
-            className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-200 dark:border-slate-700 hover:shadow-md transition-shadow"
+            className={`bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border dark:border-slate-700 hover:shadow-md transition-shadow ${
+              customer.isActive ? 'border-slate-200' : 'border-slate-200 dark:border-slate-700 opacity-70'
+            }`}
           >
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-purple-100 dark:bg-purple-900/30 rounded-full flex items-center justify-center">
-                  <Users size={24} className="text-purple-600 dark:text-purple-400" />
+                <div className={`w-12 h-12 ${customer.isActive ? 'bg-purple-100 dark:bg-purple-900/30' : 'bg-slate-100 dark:bg-slate-700'} rounded-full flex items-center justify-center`}>
+                  <Users size={24} className={customer.isActive ? 'text-purple-600 dark:text-purple-400' : 'text-slate-400'} />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-slate-800 dark:text-white">{customer.name}</h3>
+                  <h3 className="font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+                    {customer.name}
+                    {!customer.isActive && (
+                      <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300">
+                        Inactive
+                      </span>
+                    )}
+                  </h3>
                   <p className="text-sm text-slate-500">{customer.phone}</p>
                 </div>
               </div>
-              <button
-                onClick={() => openModal(customer)}
-                className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
-              >
-                <Edit2 size={16} />
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => openModal(customer)}
+                  title="Edit customer"
+                  className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                >
+                  <Edit2 size={16} />
+                </button>
+                {isAdmin && (
+                  <>
+                    <button
+                      onClick={() => setConfirmAction({ type: customer.isActive ? 'deactivate' : 'activate', customer })}
+                      title={customer.isActive ? 'Deactivate customer' : 'Activate customer'}
+                      className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded-lg"
+                    >
+                      <Power size={16} />
+                    </button>
+                    <button
+                      onClick={() => setConfirmAction({ type: 'delete', customer })}
+                      title="Delete customer"
+                      className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
             
             <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-100 dark:border-slate-700">
@@ -229,6 +335,12 @@ export const Customers: React.FC = () => {
           </div>
         ))}
       </div>
+      )}
+
+      {view === 'grid' && filteredCustomers.length === 0 && (
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-10 text-center text-slate-500 border border-slate-200 dark:border-slate-700">
+          {searchTerm ? 'No customers match your search.' : 'No customers yet. Add your first customer to get started.'}
+        </div>
       )}
 
       {showModal && (
@@ -304,6 +416,18 @@ export const Customers: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {confirmDialog && (
+        <ConfirmDialog
+          isOpen
+          title={confirmDialog.title}
+          message={confirmDialog.message}
+          confirmLabel={confirmDialog.confirmLabel}
+          tone={confirmDialog.tone}
+          onConfirm={confirmDialog.onConfirm}
+          onCancel={() => setConfirmAction(null)}
+        />
       )}
     </div>
   );

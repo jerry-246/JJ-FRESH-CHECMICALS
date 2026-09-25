@@ -51,27 +51,30 @@ import { reportError, notifySuccess } from '../utils/errorBus';
 
 const AUTH_STORAGE_KEY = 'jj-pos-auth';
 
-function loadStoredAuth(): { currentUser: User | null; isAuthenticated: boolean } {
+// A session marker is the ONLY thing kept in browser storage. No user data,
+// branch or otherwise, is stored here - the authoritative record is always
+// re-read from the database on every boot/login/sync.
+function loadStoredAuth(): { userId: string | null; isAuthenticated: boolean } {
   try {
     const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(AUTH_STORAGE_KEY) : null;
-    if (!raw) return { currentUser: null, isAuthenticated: false };
+    if (!raw) return { userId: null, isAuthenticated: false };
     const parsed = JSON.parse(raw);
     return {
-      currentUser: parsed && parsed.currentUser ? parsed.currentUser : null,
+      userId: parsed && (parsed.userId || parsed.currentUser?.id) || null,
       isAuthenticated: !!(parsed && parsed.isAuthenticated),
     };
   } catch {
-    return { currentUser: null, isAuthenticated: false };
+    return { userId: null, isAuthenticated: false };
   }
 }
 
-function persistAuth(user: User | null, isAuthenticated: boolean) {
+function persistSession(userId: string | null, isAuthenticated: boolean) {
   try {
     if (typeof sessionStorage === 'undefined') return;
-    if (!isAuthenticated || !user) {
+    if (!isAuthenticated || !userId) {
       sessionStorage.removeItem(AUTH_STORAGE_KEY);
     } else {
-      sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ currentUser: user, isAuthenticated: true }));
+      sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ userId, isAuthenticated: true }));
     }
   } catch {
     // Non-fatal; session simply won't survive a refresh.
@@ -222,8 +225,9 @@ interface POSState {
 }
 
 export const useStore = create<POSState>()((set, get) => ({
-  // Initial Auth State
-  currentUser: storedAuth.currentUser,
+  // Initial Auth State (currentUser is intentionally null: identity is only
+  // ever established from DB rows once the boot sync resolves).
+  currentUser: null,
   isAuthenticated: storedAuth.isAuthenticated,
   isBootSyncing: storedAuth.isAuthenticated,
 
@@ -253,8 +257,8 @@ export const useStore = create<POSState>()((set, get) => ({
   // Auth Actions
   login: async (username: string, password: string) => {
     const user = await api.login(username, password);
-    set({ currentUser: user, isAuthenticated: true });
-    persistAuth(user, true);
+    persistSession(user.id, true);
+    set({ currentUser: user, isAuthenticated: true, isBootSyncing: true });
     void get().refreshData().catch(() => {
       // Sync failures are reported by refreshData itself; login still succeeds.
     });
@@ -275,6 +279,21 @@ export const useStore = create<POSState>()((set, get) => ({
     try {
       const loaded = await api.loadAll();
       set({ ...(loaded as Record<string, unknown>), isBootSyncing: false });
+      // If this is a restored session, resolve identity from the fresh DB rows
+      // (a session marker is all storage carries - never a user snapshot).
+      const session = loadStoredAuth();
+      if (session.isAuthenticated && session.userId && !get().currentUser) {
+        const fresh = (loaded as { users?: User[] }).users?.find((u) => u.id === session.userId);
+        if (fresh && fresh.isActive) {
+          set({ currentUser: fresh, isAuthenticated: true });
+          persistSession(fresh.id, true);
+        } else {
+          // Account disappeared or is deactivated in the DB - drop the session.
+          clearApiTokens();
+          persistSession(null, false);
+          set({ currentUser: null, isAuthenticated: false });
+        }
+      }
       const loadedProducts = (loaded as { products?: Product[] }).products;
       if (loadedProducts && loadedProducts.length > 0) {
         const repaired = await api.backfillProductImages(loadedProducts).catch(() => []);
@@ -282,6 +301,13 @@ export const useStore = create<POSState>()((set, get) => ({
       }
     } catch (e) {
       set({ isBootSyncing: false });
+      // A restored session whose sync failed has no DB identity to render the
+      // app safely, so fall back to the login screen (nothing cached to show).
+      const session = loadStoredAuth();
+      if (session.isAuthenticated && session.userId && !get().currentUser) {
+        persistSession(null, false);
+        set({ currentUser: null, isAuthenticated: false });
+      }
       reportError(e, 'Refresh data');
     }
   },
@@ -300,7 +326,7 @@ export const useStore = create<POSState>()((set, get) => ({
       });
     }
     clearApiTokens();
-    persistAuth(null, false);
+    persistSession(null, false);
     set({ currentUser: null, isAuthenticated: false });
   },
 

@@ -4,12 +4,15 @@ import type {
   Branch,
   BranchStock,
   Capital,
+  CashCredit,
+  CashCreditRepayment,
   Category,
   CreditSale,
   Customer,
   Expense,
   Notification,
   Product,
+  QuickSaleButton,
   Sale,
   SaleReturn,
   StockAddition,
@@ -90,6 +93,7 @@ const ALL_TABLES = [
   'stock_transfers', 'transfer_items', 'notifications', 'audit_logs', 'expenses',
   'credit_sales', 'account_balances', 'capitals', 'stock_requests',
   'stock_request_items', 'stock_additions', 'system_settings',
+  'cash_credits', 'cash_credit_repayments', 'quick_sale_buttons',
 ];
 
 /** Delete every row from every table (used by "Reset All Data"). */
@@ -242,6 +246,15 @@ const requestFromDb = (r: any, items: any[] = []): StockRequest => ({ id: String
 const additionToDb = (a: StockAddition) => ({ id: a.id, request_id: a.requestId, branch_id: a.branchId, added_by: a.addedBy, items: a.items, total_cost: a.totalCost, added_at: a.addedAt });
 const additionFromDb = (a: any): StockAddition => ({ id: String(a.id), requestId: String(a.request_id), branchId: String(a.branch_id), addedBy: String(a.added_by || ''), items: a.items || [], totalCost: Number(a.total_cost), addedAt: a.added_at });
 
+const repaymentToDb = (cashCreditId: string, r: CashCreditRepayment) => ({ id: r.id, cash_credit_id: cashCreditId, amount: r.amount, date: r.date, note: r.note || '', recorded_by: r.recordedBy });
+const repaymentFromDb = (r: any): CashCreditRepayment => ({ id: String(r.id), amount: Number(r.amount || 0), date: r.date || '', note: r.note || '', recordedBy: r.recorded_by || '' });
+
+const cashCreditToDb = (c: CashCredit) => ({ id: c.id, reference: c.reference, branch_id: c.branchId, recipient_name: c.recipientName, recipient_user_id: c.recipientUserId || null, type: c.type, reason: c.reason, amount: c.amount, amount_repaid: c.amountRepaid, balance: c.balance, status: c.status, date: c.date, due_date: c.dueDate || null, recorded_by: c.recordedBy, created_at: c.createdAt, updated_at: c.updatedAt });
+const cashCreditFromDb = (c: any, repayments: CashCreditRepayment[] = []): CashCredit => ({ id: String(c.id), reference: c.reference || c.id, branchId: String(c.branch_id), recipientName: c.recipient_name || '', recipientUserId: c.recipient_user_id ? String(c.recipient_user_id) : undefined, type: c.type, reason: c.reason || '', amount: Number(c.amount || 0), amountRepaid: Number(c.amount_repaid || 0), balance: Number(c.balance || 0), status: c.status, date: c.date || '', dueDate: c.due_date || undefined, repayments, recordedBy: c.recorded_by || '', createdAt: c.created_at, updatedAt: c.updated_at });
+
+const quickButtonToDb = (b: QuickSaleButton) => ({ id: b.id, label: b.label, items: b.items, color: b.color, branch_scope: b.branchScope, is_active: b.isActive, created_by: b.createdBy, created_at: b.createdAt });
+const quickButtonFromDb = (b: any): QuickSaleButton => ({ id: String(b.id), label: b.label, items: b.items || [], color: b.color, branchScope: b.branch_scope || 'all', isActive: b.is_active, createdBy: b.created_by || '', createdAt: b.created_at });
+
 // ---------- Seed / bootstrap ----------
 
 export async function bootstrap() {
@@ -274,14 +287,18 @@ export async function bootstrap() {
       supabase.from('capitals').insert(seed.capitals.map(capitalToDb)),
       supabase.from('stock_requests').insert(seed.stockRequests.map(requestToDb)),
       supabase.from('stock_additions').insert(seed.stockAdditions.map(additionToDb)),
+      supabase.from('quick_sale_buttons').insert(seed.quickSaleButtons.map(quickButtonToDb)),
+      supabase.from('cash_credits').insert(seed.cashCredits.map(cashCreditToDb)),
     ]);
 
     const saleItems = seed.sales.flatMap((s) => s.items.map((i) => saleItemToDb(s.id, i)));
     const requestItems = seed.stockRequests.flatMap((r) => r.items.map((i) => requestItemToDb(r.id, i)));
     const transferItems = seed.stockTransfers.flatMap((t) => t.items.map((i) => ({ id: `${t.id}-${i.productId}`, transfer_id: t.id, product_id: i.productId, quantity: i.quantity, received_quantity: i.receivedQuantity ?? null })));
+    const repayments = seed.cashCredits.flatMap((c) => c.repayments.map((r) => repaymentToDb(c.id, r)));
     if (saleItems.length) await supabase.from('sale_items').insert(saleItems);
     if (requestItems.length) await supabase.from('stock_request_items').insert(requestItems);
     if (transferItems.length) await supabase.from('transfer_items').insert(transferItems);
+    if (repayments.length) await supabase.from('cash_credit_repayments').insert(repayments);
 
 
   } catch (e) {
@@ -321,7 +338,7 @@ export const api = {
       users, branches, categories, suppliers, customers, products, branchStocks,
       stockMovements, sales, stockTransfers, notifications, auditLogs, expenses,
       creditSales, accountBalances, capitals, stockRequests, stockAdditions,
-      saleItems, requestItemRows, transferItemRows,
+      saleItems, requestItemRows, transferItemRows, quickSaleButtons, cashCreditRows, repaymentRows,
     ] = await Promise.all([
       fetchAll('users', userFromDb),
       fetchAll('branches', branchFromDb),
@@ -344,6 +361,9 @@ export const api = {
       fetchAll('sale_items', (i) => i),
       fetchAll('stock_request_items', (i) => i),
       fetchAll('transfer_items', (i) => i),
+      fetchAll('quick_sale_buttons', quickButtonFromDb),
+      fetchAll('cash_credits', (r) => r),
+      fetchAll('cash_credit_repayments', (r) => r),
     ]);
 
     const salesByItem: Record<string, any[]> = {};
@@ -352,6 +372,8 @@ export const api = {
     requestItemRows.forEach((i) => { (requestsByItem[i.request_id] = requestsByItem[i.request_id] || []).push(i); });
     const transfersByItem: Record<string, any[]> = {};
     transferItemRows.forEach((i) => { (transfersByItem[i.transfer_id] = transfersByItem[i.transfer_id] || []).push(i); });
+    const repaymentsByCredit: Record<string, any[]> = {};
+    repaymentRows.forEach((i) => { (repaymentsByCredit[i.cash_credit_id] = repaymentsByCredit[i.cash_credit_id] || []).push(i); });
 
     return {
       users,
@@ -373,6 +395,8 @@ export const api = {
       capitals,
       stockRequests: stockRequests.map((raw: any) => requestFromDb(raw, requestsByItem[raw.id] || [])),
       stockAdditions,
+      quickSaleButtons,
+      cashCredits: cashCreditRows.map((raw: any) => cashCreditFromDb(raw, (repaymentsByCredit[raw.id] || []).map(repaymentFromDb))),
     };
   },
 
@@ -443,4 +467,30 @@ export const api = {
   },
 
   async saveStockAddition(addition: StockAddition) { await runOps([{ id: opId(), mode: 'upsert', table: 'stock_additions', row: additionToDb(addition) }]); },
+
+  async saveCashCredit(credit: CashCredit) {
+    await runOps([
+      { id: opId(), mode: 'upsert', table: 'cash_credits', row: cashCreditToDb(credit) },
+      { id: opId(), mode: 'delete', table: 'cash_credit_repayments', column: 'cash_credit_id', value: credit.id },
+      ...credit.repayments.map((r) => ({
+        id: opId(),
+        mode: 'upsert' as const,
+        table: 'cash_credit_repayments',
+        row: repaymentToDb(credit.id, r),
+      })),
+    ]);
+  },
+
+  async deleteCashCredit(id: string) {
+    await runOps([
+      { id: opId(), mode: 'delete', table: 'cash_credit_repayments', column: 'cash_credit_id', value: id },
+      { id: opId(), mode: 'delete', table: 'cash_credits', column: 'id', value: id },
+    ]);
+  },
+
+  async saveQuickSaleButton(button: QuickSaleButton) { await runOps([{ id: opId(), mode: 'upsert', table: 'quick_sale_buttons', row: quickButtonToDb(button) }]); },
+
+  async deleteQuickSaleButton(id: string) {
+    await runOps([{ id: opId(), mode: 'delete', table: 'quick_sale_buttons', column: 'id', value: id }]);
+  },
 };

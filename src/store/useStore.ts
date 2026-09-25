@@ -887,24 +887,35 @@ export const useStore = create<POSState>()((set, get) => ({
   },
 
   // ===== Cash Credits (cash taken out of the till) =====
-  addCashCredit: (credit) =>
+  addCashCredit: (credit) => {
     set((state) => ({
       cashCredits: [credit, ...state.cashCredits],
-    })),
+    }));
+    void api.saveCashCredit(credit).catch((err) => reportError(err, 'Save cash credit'));
+  },
 
-  updateCashCredit: (id, updates) =>
+  updateCashCredit: (id, updates) => {
+    const credit = get().cashCredits.find((cc) => cc.id === id);
     set((state) => ({
       cashCredits: state.cashCredits.map((cc) =>
         cc.id === id ? { ...cc, ...updates, updatedAt: new Date().toISOString() } : cc
       ),
-    })),
+    }));
+    if (credit) {
+      void api.saveCashCredit({ ...credit, ...updates, updatedAt: new Date().toISOString() })
+        .catch((err) => reportError(err, 'Save cash credit'));
+    }
+  },
 
-  deleteCashCredit: (id) =>
+  deleteCashCredit: (id) => {
     set((state) => ({
       cashCredits: state.cashCredits.filter((cc) => cc.id !== id),
-    })),
+    }));
+    void api.deleteCashCredit(id).catch((err) => reportError(err, 'Delete cash credit'));
+  },
 
-  repayCashCredit: (id, repayment) =>
+  repayCashCredit: (id, repayment) => {
+    const credit = get().cashCredits.find((cc) => cc.id === id);
     set((state) => ({
       cashCredits: state.cashCredits.map((cc) => {
         if (cc.id !== id) return cc;
@@ -919,7 +930,20 @@ export const useStore = create<POSState>()((set, get) => ({
           updatedAt: new Date().toISOString(),
         } as CashCredit;
       }),
-    })),
+    }));
+    if (credit) {
+      const amountRepaid = Math.min(credit.amount, credit.amountRepaid + repayment.amount);
+      const balance = Math.max(0, credit.amount - amountRepaid);
+      void api.saveCashCredit({
+        ...credit,
+        amountRepaid,
+        balance,
+        status: balance <= 0 ? 'settled' : 'partial',
+        repayments: [...credit.repayments, repayment],
+        updatedAt: new Date().toISOString(),
+      }).catch((err) => reportError(err, 'Save cash credit'));
+    }
+  },
 
   getCashCreditOutstanding: (branchId) => {
     const list = get().cashCredits;
@@ -929,22 +953,31 @@ export const useStore = create<POSState>()((set, get) => ({
   },
 
   // Quick Sale Buttons
-  addQuickSaleButton: (button) =>
+  addQuickSaleButton: (button) => {
     set((state) => ({
       quickSaleButtons: [...state.quickSaleButtons, button],
-    })),
+    }));
+    void api.saveQuickSaleButton(button).catch((err) => reportError(err, 'Save quick sale button'));
+  },
 
-  updateQuickSaleButton: (id, updates) =>
+  updateQuickSaleButton: (id, updates) => {
+    const button = get().quickSaleButtons.find((qb) => qb.id === id);
     set((state) => ({
       quickSaleButtons: state.quickSaleButtons.map((qb) =>
         qb.id === id ? { ...qb, ...updates } : qb
       ),
-    })),
+    }));
+    if (button) {
+      void api.saveQuickSaleButton({ ...button, ...updates }).catch((err) => reportError(err, 'Save quick sale button'));
+    }
+  },
 
-  deleteQuickSaleButton: (id) =>
+  deleteQuickSaleButton: (id) => {
     set((state) => ({
       quickSaleButtons: state.quickSaleButtons.filter((qb) => qb.id !== id),
-    })),
+    }));
+    void api.deleteQuickSaleButton(id).catch((err) => reportError(err, 'Delete quick sale button'));
+  },
 
   executeQuickSale: (button, branchId, userId) => {
     const { products, branchStocks, createSale, addAuditLog } = get();

@@ -38,9 +38,14 @@ export function reportError(error: unknown, source = 'App'): void {
   emit(normalizeMessage(error), source, 'error');
 }
 
-/** Surface a non-error notice (e.g. "Saved", "Please allow popups"). */
+/** Surface a non-error notice (e.g. "Please allow popups"). */
 export function notify(message: string, source = 'App'): void {
   emit(message, source, 'info');
+}
+
+/** Surface a success toast (e.g. "Product saved"). */
+export function notifySuccess(message: string, source = 'App'): void {
+  emit(message, source, 'success');
 }
 
 export function subscribeErrors(listener: ErrorListener): () => void {

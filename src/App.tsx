@@ -26,9 +26,45 @@ import { StockRequests } from './components/Stock/StockRequests';
 import { StockApproval } from './components/Stock/StockApproval';
 import { QuickSalesManager } from './components/QuickSales/QuickSalesManager';
 import { CashCredits } from './components/CashCredits/CashCredits';
+import { Branches } from './components/Branches/Branches';
+import { ShieldAlert, ArrowLeft } from 'lucide-react';
+
+const ADMIN_PAGES = new Set([
+  'stock',
+  'stock-approval',
+  'quick-sales',
+  'capital',
+  'transfers',
+  'credits',
+  'cash-credits',
+  'reports',
+  'users',
+  'branches',
+  'audit',
+  'settings',
+]);
+
+const AccessDenied: React.FC<{ onHome: () => void }> = ({ onHome }) => (
+  <div className="min-h-[60vh] flex flex-col items-center justify-center text-center gap-3">
+    <div className="w-16 h-16 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center">
+      <ShieldAlert size={32} className="text-red-500" />
+    </div>
+    <h2 className="text-xl font-semibold text-slate-800 dark:text-white">Access Denied</h2>
+    <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm">
+      This section is restricted to administrators only. Please contact your administrator if you need access.
+    </p>
+    <button
+      onClick={onHome}
+      className="mt-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg flex items-center gap-2 transition-colors"
+    >
+      <ArrowLeft size={18} />
+      Back to Dashboard
+    </button>
+  </div>
+);
 
 function App() {
-  const { isAuthenticated, isBootSyncing } = useStore();
+  const { isAuthenticated, isBootSyncing, currentUser } = useStore();
   const [activePage, setActivePage] = useState(() => {
     const page = new URLSearchParams(window.location.search).get('page');
     return page || 'dashboard';
@@ -51,7 +87,12 @@ function App() {
     );
   }
 
+  const isAdmin = currentUser?.role === 'admin';
+
   const renderPage = () => {
+    if (!isAdmin && ADMIN_PAGES.has(activePage)) {
+      return <AccessDenied onHome={() => setActivePage('dashboard')} />;
+    }
     switch (activePage) {
       case 'dashboard':
         return <Dashboard />;
@@ -75,6 +116,8 @@ function App() {
         return <QuickSalesManager />;
       case 'capital':
         return <CapitalAccount />;
+      case 'branches':
+        return <Branches />;
       case 'transfers':
         return <Transfers />;
       case 'sales':

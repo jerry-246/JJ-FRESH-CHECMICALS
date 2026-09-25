@@ -8,6 +8,8 @@ import {
   Upload,
   Image as ImageIcon,
   Package as PackageIcon,
+  CheckCircle2,
+  Trash2,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
@@ -23,11 +25,14 @@ export const Products: React.FC = () => {
     products,
     categories,
     suppliers,
+    branches,
     branchStocks,
     currentUser,
     addProduct,
     updateProduct,
     deactivateProduct,
+    activateProduct,
+    deleteProduct,
   } = useStore();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -37,6 +42,8 @@ export const Products: React.FC = () => {
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
+  const [confirmActivateId, setConfirmActivateId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formError, setFormError] = useState('');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
 
@@ -54,7 +61,10 @@ export const Products: React.FC = () => {
     sellingPrice: 0,
     vatPercent: 0,
     minimumStock: 0,
+    expiryDate: '',
     imageUrl: '',
+    initialStock: 0,
+    initialBranchId: '',
   });
 
   const filteredProducts = useMemo(() => {
@@ -99,7 +109,10 @@ export const Products: React.FC = () => {
         sellingPrice: product.sellingPrice,
         vatPercent: product.vatPercent,
         minimumStock: product.minimumStock,
+        expiryDate: product.expiryDate || '',
         imageUrl: product.imageUrl || '',
+        initialStock: 0,
+        initialBranchId: '',
       });
     } else {
       setEditingProduct(null);
@@ -114,7 +127,10 @@ export const Products: React.FC = () => {
         sellingPrice: 0,
         vatPercent: 0,
         minimumStock: 20,
+        expiryDate: '',
         imageUrl: '',
+        initialStock: 0,
+        initialBranchId: currentUser?.branchId || branches[0]?.id || '',
       });
     }
     setShowModal(true);
@@ -185,17 +201,34 @@ export const Products: React.FC = () => {
       return;
     }
 
-    const cleanData = { ...formData, sku, barcode };
+    if (formData.buyingPrice < 0 || formData.sellingPrice < 0) {
+      setFormError('Prices cannot be negative.');
+      return;
+    }
+
+    const cleanData = {
+      ...formData,
+      sku,
+      barcode,
+      expiryDate: formData.expiryDate || undefined,
+    };
     if (editingProduct) {
       updateProduct(editingProduct.id, cleanData);
     } else {
+      if (!formData.initialBranchId) {
+        setFormError('Select the branch that will receive the initial stock.');
+        return;
+      }
       const newProduct: Product = {
         ...cleanData,
         id: `prod-${Date.now()}`,
         isActive: true,
         createdAt: new Date().toISOString(),
       };
-      addProduct(newProduct);
+      addProduct(newProduct, {
+        branchId: formData.initialBranchId,
+        quantity: Number(formData.initialStock) || 0,
+      });
     }
     setShowModal(false);
   };
@@ -258,13 +291,32 @@ export const Products: React.FC = () => {
                   >
                     <Edit2 size={14} />
                   </button>
-                  <button
-                    onClick={() => setConfirmDeactivateId(product.id)}
-                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                    title="Deactivate product"
-                  >
-                    <EyeOff size={14} />
-                  </button>
+                  {product.isActive ? (
+                    <button
+                      onClick={() => setConfirmDeactivateId(product.id)}
+                      className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                      title="Deactivate product"
+                    >
+                      <EyeOff size={14} />
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => setConfirmActivateId(product.id)}
+                        className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-colors"
+                        title="Activate product"
+                      >
+                        <CheckCircle2 size={14} />
+                      </button>
+                      <button
+                        onClick={() => setConfirmDeleteId(product.id)}
+                        className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                        title="Delete permanently"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
             </div>
@@ -452,13 +504,32 @@ export const Products: React.FC = () => {
                             >
                               <Edit2 size={16} />
                             </button>
-                            <button
-                              onClick={() => setConfirmDeactivateId(product.id)}
-                              className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                              title="Deactivate product"
-                            >
-                              <EyeOff size={16} />
-                            </button>
+                            {product.isActive ? (
+                              <button
+                                onClick={() => setConfirmDeactivateId(product.id)}
+                                className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                                title="Deactivate product"
+                              >
+                                <EyeOff size={16} />
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  onClick={() => setConfirmActivateId(product.id)}
+                                  className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-colors"
+                                  title="Activate product"
+                                >
+                                  <CheckCircle2 size={16} />
+                                </button>
+                                <button
+                                  onClick={() => setConfirmDeleteId(product.id)}
+                                  className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                                  title="Delete permanently"
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </td>
                       )}
@@ -685,6 +756,59 @@ export const Products: React.FC = () => {
                     className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
                   />
                 </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Expiry Date
+                  </label>
+                  <input
+                    type="date"
+                    value={formData.expiryDate}
+                    onChange={(e) =>
+                      setFormData({ ...formData, expiryDate: e.target.value })
+                    }
+                    className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+                  />
+                </div>
+                {!editingProduct && (
+                  <>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Initial Stock (units)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={formData.initialStock}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            initialStock: Number(e.target.value),
+                          })
+                        }
+                        className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+                        placeholder="0"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Branch for Initial Stock *
+                      </label>
+                      <select
+                        value={formData.initialBranchId}
+                        onChange={(e) =>
+                          setFormData({ ...formData, initialBranchId: e.target.value })
+                        }
+                        className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+                      >
+                        {branches.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
+                )}
               </div>
               {formError && (
                 <div className="px-4 py-2.5 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-600 dark:text-red-400">
@@ -721,6 +845,30 @@ export const Products: React.FC = () => {
         onConfirm={() => {
           if (confirmDeactivateId) deactivateProduct(confirmDeactivateId);
           setConfirmDeactivateId(null);
+        }}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmActivateId !== null}
+        title="Activate Product?"
+        message="This makes the product available again in POS, inventory and reports."
+        confirmLabel="Activate"
+        onCancel={() => setConfirmActivateId(null)}
+        onConfirm={() => {
+          if (confirmActivateId) activateProduct(confirmActivateId);
+          setConfirmActivateId(null);
+        }}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmDeleteId !== null}
+        title="Delete Product Permanently?"
+        message="This permanently removes the product, its stock, movements and sale line items from the database. This cannot be undone. Only deactivated products can be deleted."
+        confirmLabel="Delete Permanently"
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={() => {
+          if (confirmDeleteId) deleteProduct(confirmDeleteId);
+          setConfirmDeleteId(null);
         }}
       />
     </div>

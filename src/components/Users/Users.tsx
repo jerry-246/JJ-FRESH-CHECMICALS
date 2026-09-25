@@ -2,9 +2,17 @@ import React, { useState, useMemo } from 'react';
 import { Plus, Edit2, UserCircle, X, Save, Shield, Eye, EyeOff } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { User } from '../../types';
+import { DEFAULT_SECURITY_QUESTION } from '../../data/seedData';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FormError } from '../ui/FormError';
+
+const SECURITY_QUESTIONS = [
+  "Your mother's maiden name?",
+  'Your first pet name?',
+  'Your place of birth?',
+  'Your childhood nickname?',
+];
 
 export const Users: React.FC = () => {
   const { users, branches, addUser, updateUser, deactivateUser } = useStore();
@@ -23,6 +31,8 @@ export const Users: React.FC = () => {
     lastName: '',
     role: 'cashier' as 'admin' | 'cashier',
     branchId: '',
+    securityQuestion: DEFAULT_SECURITY_QUESTION,
+    securityAnswer: '',
   });
 
   const filteredUsers = useMemo(() => {
@@ -47,6 +57,8 @@ export const Users: React.FC = () => {
         lastName: user.lastName,
         role: user.role,
         branchId: user.branchId || '',
+        securityQuestion: user.securityQuestion || DEFAULT_SECURITY_QUESTION,
+        securityAnswer: '',
       });
     } else {
       setEditingUser(null);
@@ -58,6 +70,8 @@ export const Users: React.FC = () => {
         lastName: '',
         role: 'cashier',
         branchId: '',
+        securityQuestion: DEFAULT_SECURITY_QUESTION,
+        securityAnswer: '',
       });
     }
     setShowModal(true);
@@ -104,6 +118,14 @@ export const Users: React.FC = () => {
       return;
     }
 
+    const isNewUser = !editingUser;
+    const storedQuestion = editingUser?.securityQuestion || '';
+    const questionChanged = formData.securityQuestion !== storedQuestion;
+    if (!formData.securityAnswer && (isNewUser || questionChanged)) {
+      setError('Please set a security question and answer. This is used for password recovery.');
+      return;
+    }
+
     if (editingUser) {
       const updates: Partial<User> = {
         username,
@@ -112,9 +134,13 @@ export const Users: React.FC = () => {
         lastName,
         role: formData.role,
         branchId: formData.role === 'admin' ? null : formData.branchId,
+        securityQuestion: formData.securityQuestion,
       };
       if (formData.password) {
         updates.password = formData.password;
+      }
+      if (formData.securityAnswer) {
+        updates.securityAnswer = formData.securityAnswer;
       }
       updateUser(editingUser.id, updates);
     } else {
@@ -129,6 +155,8 @@ export const Users: React.FC = () => {
         branchId: formData.role === 'admin' ? null : formData.branchId,
         isActive: true,
         createdAt: new Date().toISOString(),
+        securityQuestion: formData.securityQuestion,
+        securityAnswer: formData.securityAnswer,
       });
     }
     setShowModal(false);
@@ -412,6 +440,30 @@ export const Users: React.FC = () => {
                   </select>
                 </div>
               )}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Security Question *</label>
+                <select
+                  value={formData.securityQuestion}
+                  onChange={(e) => setFormData({ ...formData, securityQuestion: e.target.value })}
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+                >
+                  {SECURITY_QUESTIONS.map((q) => (
+                    <option key={q} value={q}>{q}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Security Answer {!editingUser || formData.securityQuestion !== (editingUser.securityQuestion || '') ? '*' : '(blank keeps current)'}
+                </label>
+                <input
+                  type="text"
+                  value={formData.securityAnswer}
+                  onChange={(e) => setFormData({ ...formData, securityAnswer: e.target.value })}
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+                  placeholder="Used to recover the account if the password is forgotten"
+                />
+              </div>
               <FormError message={error} />
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">

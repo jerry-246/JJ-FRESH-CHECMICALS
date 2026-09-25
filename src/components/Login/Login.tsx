@@ -1,8 +1,21 @@
 import React, { useState } from 'react';
-import { ShoppingCart, Eye, EyeOff, AlertCircle, Moon, Sun } from 'lucide-react';
+import {
+  ShoppingCart,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  Moon,
+  Sun,
+  HelpCircle,
+  X,
+  KeyRound,
+  Check,
+} from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { reportError } from '../../utils/errorBus';
+import { api } from '../../services/api';
+import { reportError, notifySuccess } from '../../utils/errorBus';
 import { initTheme, toggleTheme, ThemeMode } from '../../utils/theme';
+import { DEFAULT_SECURITY_QUESTION } from '../../data/seedData';
 
 export const Login: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -12,6 +25,19 @@ export const Login: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState<ThemeMode>(() => initTheme());
   const { login, settings } = useStore();
+
+  const [showForgot, setShowForgot] = useState(false);
+  const [forgotStep, setForgotStep] = useState<'identity' | 'question'>('identity');
+  const [forgotIdent, setForgotIdent] = useState('');
+  const [forgotQuestion, setForgotQuestion] = useState(DEFAULT_SECURITY_QUESTION);
+  const [forgotAnswer, setForgotAnswer] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
+  const [forgotError, setForgotError] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotDone, setForgotDone] = useState(false);
+  const [showForgotNew, setShowForgotNew] = useState(false);
+  const [showForgotConfirm, setShowForgotConfirm] = useState(false);
 
   const handleToggleDarkMode = () => {
     const next = toggleTheme(isDarkMode);
@@ -40,6 +66,81 @@ export const Login: React.FC = () => {
       reportError(err, 'Login');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleCloseForgot = () => {
+    setShowForgot(false);
+    setForgotStep('identity');
+    setForgotIdent('');
+    setForgotAnswer('');
+    setForgotNewPassword('');
+    setForgotConfirmPassword('');
+    setForgotError('');
+    setForgotDone(false);
+  };
+
+  const handleFindAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotError('');
+    const ident = forgotIdent.trim();
+    if (!ident) {
+      setForgotError('Enter your username or email.');
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const question = await api.getSecurityQuestion(ident);
+      setForgotQuestion(question);
+      setForgotStep('question');
+    } catch (err) {
+      if (err instanceof Error) {
+        setForgotError(err.message);
+      } else {
+        setForgotError('Unable to look up that account. Please try again.');
+        reportError(err, 'Password reset');
+      }
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotError('');
+
+    const answer = forgotAnswer.trim();
+    if (!answer) {
+      setForgotError('Please answer the security question.');
+      return;
+    }
+    if (forgotNewPassword.length < 4) {
+      setForgotError('New password must be at least 4 characters long.');
+      return;
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setForgotError('New passwords do not match.');
+      return;
+    }
+
+    setForgotLoading(true);
+    try {
+      const ok = await api.resetPassword(forgotIdent.trim(), answer, forgotNewPassword);
+      if (!ok) {
+        setForgotError('Security answer is incorrect. Please try again.');
+        return;
+      }
+      setForgotDone(true);
+      notifySuccess('Password reset successful. You can now sign in.', 'Password Reset');
+    } catch (err) {
+      if (err instanceof Error) {
+        setForgotError(err.message);
+      } else {
+        setForgotError('Unable to reset the password right now. Please try again.');
+        reportError(err, 'Password reset');
+      }
+    } finally {
+      setForgotLoading(false);
     }
   };
 
@@ -140,12 +241,182 @@ export const Login: React.FC = () => {
           </form>
 
           {/* Forgot Password Help */}
-          <div className="mt-6 text-center">
+          <div className="mt-6 text-center space-y-1">
+            <button
+              type="button"
+              onClick={() => {
+                setForgotStep('identity');
+                setForgotError('');
+                setForgotDone(false);
+                setShowForgot(true);
+              }}
+              className="inline-flex items-center gap-1.5 text-sm text-emerald-400 hover:text-emerald-300 transition-colors"
+            >
+              <HelpCircle size={16} />
+              Forgot your password?
+            </button>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Forgot your password? Contact your administrator
+              Still stuck? Contact your administrator
             </p>
           </div>
         </div>
+
+        {/* Forgot Password Modal */}
+        {showForgot && (
+          <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-md shadow-2xl">
+              <div className="p-6 border-b border-slate-200 dark:border-slate-700">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg flex items-center justify-center">
+                      <KeyRound size={20} className="text-emerald-600 dark:text-emerald-400" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-semibold text-slate-800 dark:text-white">Reset Password</h3>
+                      <p className="text-xs text-slate-500">Recover your access without email</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleCloseForgot}
+                    className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg"
+                  >
+                    <X size={20} className="text-slate-400" />
+                  </button>
+                </div>
+              </div>
+
+              {forgotDone ? (
+                <div className="p-8 text-center">
+                  <div className="w-16 h-16 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Check size={32} className="text-green-600" />
+                  </div>
+                  <h4 className="text-lg font-semibold text-slate-800 dark:text-white mb-2">Password Reset!</h4>
+                  <p className="text-sm text-slate-500">You can now sign in with your new password.</p>
+                  <button
+                    onClick={handleCloseForgot}
+                    className="mt-6 px-6 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-medium rounded-lg transition-colors"
+                  >
+                    Back to Sign In
+                  </button>
+                </div>
+              ) : forgotStep === 'identity' ? (
+                <form onSubmit={handleFindAccount} className="p-6 space-y-4">
+                  <p className="text-sm text-slate-600 dark:text-slate-300">
+                    Enter your username or email to verify your identity.
+                  </p>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Username or Email *
+                    </label>
+                    <input
+                      type="text"
+                      value={forgotIdent}
+                      onChange={(e) => setForgotIdent(e.target.value)}
+                      className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none text-slate-800 dark:text-white"
+                      placeholder="e.g. jerry"
+                    />
+                  </div>
+                  {forgotError && (
+                    <div className="p-3 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-lg flex items-center gap-2 text-red-600 dark:text-red-400">
+                      <AlertCircle size={18} />
+                      <span className="text-sm">{forgotError}</span>
+                    </div>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={forgotLoading}
+                    className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-600 disabled:bg-emerald-300 text-white font-medium rounded-lg transition-colors"
+                  >
+                    {forgotLoading ? 'Checking...' : 'Continue'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleResetPassword} className="p-6 space-y-4">
+                  <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
+                    <p className="text-sm text-blue-700 dark:text-blue-400">
+                      <strong>Security question:</strong> {forgotQuestion}
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Answer *
+                    </label>
+                    <input
+                      type="text"
+                      value={forgotAnswer}
+                      onChange={(e) => setForgotAnswer(e.target.value)}
+                      className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none text-slate-800 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      New Password *
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showForgotNew ? 'text' : 'password'}
+                        value={forgotNewPassword}
+                        onChange={(e) => setForgotNewPassword(e.target.value)}
+                        className="w-full px-4 py-2.5 pr-10 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none text-slate-800 dark:text-white"
+                        placeholder="Min 4 characters"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowForgotNew(!showForgotNew)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                      >
+                        {showForgotNew ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Confirm New Password *
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showForgotConfirm ? 'text' : 'password'}
+                        value={forgotConfirmPassword}
+                        onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                        className="w-full px-4 py-2.5 pr-10 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none text-slate-800 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowForgotConfirm(!showForgotConfirm)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                      >
+                        {showForgotConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
+                  </div>
+                  {forgotError && (
+                    <div className="p-3 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-lg flex items-center gap-2 text-red-600 dark:text-red-400">
+                      <AlertCircle size={18} />
+                      <span className="text-sm">{forgotError}</span>
+                    </div>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={forgotLoading}
+                    className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-600 disabled:bg-emerald-300 text-white font-medium rounded-lg transition-colors"
+                  >
+                    {forgotLoading ? 'Resetting...' : 'Reset Password'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotStep('identity');
+                      setForgotError('');
+                    }}
+                    className="w-full text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                  >
+                    Back
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Footer */}
         <p className="text-center text-slate-500 text-sm mt-6">

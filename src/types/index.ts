@@ -18,6 +18,9 @@ export interface User {
   createdAt: string;
   lastLogin?: string;
   avatar?: string;
+  /** Used for password recovery. Only mirrored on new/edited forms (never loaded from DB). */
+  securityQuestion?: string;
+  securityAnswer?: string;
 }
 
 export interface AuthState {

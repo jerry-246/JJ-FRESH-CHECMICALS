@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { X, Eye, EyeOff, Lock, Check, AlertCircle } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { api } from '../../services/api';
+import { reportError, notifySuccess } from '../../utils/errorBus';
 
 interface ChangePasswordProps {
   isOpen: boolean;
@@ -8,7 +10,7 @@ interface ChangePasswordProps {
 }
 
 export const ChangePassword: React.FC<ChangePasswordProps> = ({ isOpen, onClose }) => {
-  const { currentUser, updateUser, addAuditLog } = useStore();
+  const { currentUser, addAuditLog } = useStore();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -17,6 +19,7 @@ export const ChangePassword: React.FC<ChangePasswordProps> = ({ isOpen, onClose 
   const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const resetForm = () => {
     setCurrentPassword('');
@@ -24,6 +27,7 @@ export const ChangePassword: React.FC<ChangePasswordProps> = ({ isOpen, onClose 
     setConfirmPassword('');
     setError('');
     setSuccess(false);
+    setIsSubmitting(false);
   };
 
   const handleClose = () => {
@@ -31,18 +35,12 @@ export const ChangePassword: React.FC<ChangePasswordProps> = ({ isOpen, onClose 
     onClose();
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
     if (!currentUser) {
       setError('You must be logged in to change your password');
-      return;
-    }
-
-    // Verify current password
-    if (currentPassword !== currentUser.password) {
-      setError('Current password is incorrect');
       return;
     }
 
@@ -62,24 +60,36 @@ export const ChangePassword: React.FC<ChangePasswordProps> = ({ isOpen, onClose 
       return;
     }
 
-    // Update password
-    updateUser(currentUser.id, { password: newPassword });
+    setIsSubmitting(true);
+    try {
+      const ok = await api.changePassword(currentUser.id, currentPassword, newPassword);
+      if (!ok) {
+        setError('Current password is incorrect');
+        return;
+      }
 
-    // Log the action
-    addAuditLog({
-      id: `log-${Date.now()}`,
-      action: 'user_updated',
-      module: 'auth',
-      description: `${currentUser.firstName} ${currentUser.lastName} changed their password`,
-      userId: currentUser.id,
-      branchId: currentUser.branchId || undefined,
-      createdAt: new Date().toISOString(),
-    });
+      // Log the action
+      addAuditLog({
+        id: `log-${Date.now()}`,
+        action: 'user_updated',
+        module: 'auth',
+        description: `${currentUser.firstName} ${currentUser.lastName} changed their password`,
+        userId: currentUser.id,
+        branchId: currentUser.branchId || undefined,
+        createdAt: new Date().toISOString(),
+      });
 
-    setSuccess(true);
-    setTimeout(() => {
-      handleClose();
-    }, 2000);
+      notifySuccess('Password changed successfully.', 'Account');
+      setSuccess(true);
+      setTimeout(() => {
+        handleClose();
+      }, 2000);
+    } catch (err) {
+      setError('Unable to change the password right now. Please try again.');
+      reportError(err, 'Change password');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (!isOpen) return null;
@@ -228,10 +238,11 @@ export const ChangePassword: React.FC<ChangePasswordProps> = ({ isOpen, onClose 
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg flex items-center gap-2 font-medium"
+                  disabled={isSubmitting}
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 disabled:bg-emerald-300 text-white rounded-lg flex items-center gap-2 font-medium"
                 >
                   <Lock size={16} />
-                  Change Password
+                  {isSubmitting ? 'Saving...' : 'Change Password'}
                 </button>
               </div>
             </>

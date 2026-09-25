@@ -21,6 +21,7 @@ import {
   CheckCircle,
   Zap,
   HandCoins,
+  Store,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
@@ -43,6 +44,7 @@ const navItems: NavItem[] = [
   { id: 'pos', label: 'Point of Sale', icon: <ShoppingCart size={20} /> },
   { id: 'quick-sales', label: 'Quick Sale Buttons', icon: <Zap size={20} />, adminOnly: true },
   { id: 'products', label: 'Products', icon: <Package size={20} /> },
+  { id: 'branches', label: 'Branches', icon: <Store size={20} />, adminOnly: true },
   { id: 'categories', label: 'Categories', icon: <FolderTree size={20} /> },
   { id: 'suppliers', label: 'Suppliers', icon: <Truck size={20} /> },
   { id: 'customers', label: 'Customers', icon: <Users size={20} /> },

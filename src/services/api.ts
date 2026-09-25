@@ -155,7 +155,7 @@ export const backfillProductImages = async (products: Product[]): Promise<Produc
 
 // ---------- Mappers: app <-> db (snake_case) ----------
 
-const userToDb = (u: User, passwordHash?: string) => {
+const userToDb = (u: User, passwordHash?: string, answerHash?: string) => {
   const row: Record<string, unknown> = {
     id: u.id,
     username: u.username,
@@ -168,9 +168,11 @@ const userToDb = (u: User, passwordHash?: string) => {
     created_at: u.createdAt,
     last_login: u.lastLogin || null,
     avatar: u.avatar || null,
+    security_question: u.securityQuestion || null,
   };
   // Only send the hash when it should be updated, never unintentionally wipe it.
   if (passwordHash !== undefined) row.password_hash = passwordHash;
+  if (answerHash !== undefined) row.security_answer_hash = answerHash;
   return row;
 };
 
@@ -187,6 +189,7 @@ const userFromDb = (u: any): User => ({
   createdAt: u.created_at,
   lastLogin: u.last_login || undefined,
   avatar: u.avatar || undefined,
+  securityQuestion: u.security_question || undefined,
 });
 
 const branchToDb = (b: Branch) => ({ id: b.id, name: b.name, address: b.address, phone: b.phone, email: b.email, manager: b.manager, is_active: b.isActive, created_at: b.createdAt });
@@ -427,13 +430,33 @@ export const api = {
 
   async saveUser(user: User) {
     const passwordHash = user.password ? await sha256Hex(user.password) : undefined;
-    await runOps([{ id: opId(), mode: 'upsert', table: 'users', row: userToDb(user, passwordHash) }]);
+    const answerHash = user.securityAnswer ? await sha256Hex(user.securityAnswer) : undefined;
+    await runOps([{ id: opId(), mode: 'upsert', table: 'users', row: userToDb(user, passwordHash, answerHash) }]);
   },
   async saveBranch(branch: Branch) { await runOps([{ id: opId(), mode: 'upsert', table: 'branches', row: branchToDb(branch) }]); },
+  async deleteBranch(id: string) {
+    await runOps([
+      { id: opId(), mode: 'delete', table: 'account_balances', column: 'branch_id', value: id },
+      { id: opId(), mode: 'delete', table: 'capitals', column: 'branch_id', value: id },
+      { id: opId(), mode: 'delete', table: 'branches', column: 'id', value: id },
+    ]);
+  },
   async saveCategory(category: Category) { await runOps([{ id: opId(), mode: 'upsert', table: 'categories', row: categoryToDb(category) }]); },
   async saveSupplier(supplier: Supplier) { await runOps([{ id: opId(), mode: 'upsert', table: 'suppliers', row: supplierToDb(supplier) }]); },
   async saveCustomer(customer: Customer) { await runOps([{ id: opId(), mode: 'upsert', table: 'customers', row: customerToDb(customer) }]); },
   async saveProduct(product: Product) { await runOps([{ id: opId(), mode: 'upsert', table: 'products', row: productToDb(product) }]); },
+
+  /** Permanently removes a product and all of its related rows from the DB. */
+  async deleteProduct(id: string) {
+    await runOps([
+      { id: opId(), mode: 'delete', table: 'sale_items', column: 'product_id', value: id },
+      { id: opId(), mode: 'delete', table: 'stock_request_items', column: 'product_id', value: id },
+      { id: opId(), mode: 'delete', table: 'transfer_items', column: 'product_id', value: id },
+      { id: opId(), mode: 'delete', table: 'stock_movements', column: 'product_id', value: id },
+      { id: opId(), mode: 'delete', table: 'branch_stock', column: 'product_id', value: id },
+      { id: opId(), mode: 'delete', table: 'products', column: 'id', value: id },
+    ]);
+  },
   async saveBranchStock(stock: BranchStock) { await runOps([{ id: opId(), mode: 'upsert', table: 'branch_stock', row: stockToDb(stock) }]); },
   async saveStockMovement(movement: StockMovement) { await runOps([{ id: opId(), mode: 'upsert', table: 'stock_movements', row: movementToDb(movement) }]); },
 
@@ -500,6 +523,77 @@ export const api = {
       { id: opId(), mode: 'delete', table: 'cash_credit_repayments', column: 'cash_credit_id', value: id },
       { id: opId(), mode: 'delete', table: 'cash_credits', column: 'id', value: id },
     ]);
+  },
+
+  /** Returns the security question for a user (username or email), for the reset flow. */
+  async getSecurityQuestion(usernameOrEmail: string): Promise<string> {
+    guardConfigured();
+    const value = usernameOrEmail.trim().toLowerCase();
+    let data: any = null;
+    const byUsername = await supabase.from('users').select('*').ilike('username', value).maybeSingle();
+    if (byUsername.error) throw byUsername.error;
+    if (byUsername.data) data = byUsername.data;
+    if (!data) {
+      const byEmail = await supabase.from('users').select('*').ilike('email', value).maybeSingle();
+      if (byEmail.error) throw byEmail.error;
+      data = byEmail.data;
+    }
+    if (!data) throw new Error('No account found with that username or email.');
+    if (!data.is_active) throw new Error('This account is deactivated. Please contact your administrator.');
+    if (!data.security_question) throw new Error('This account has no security question set. Please contact your administrator.');
+    return String(data.security_question);
+  },
+
+  /**
+   * Verifies the security answer and sets a new password for the user.
+   * Returns false when the answer is wrong (throws for other failures).
+   */
+  async resetPassword(usernameOrEmail: string, answer: string, newPassword: string): Promise<boolean> {
+    guardConfigured();
+    const value = usernameOrEmail.trim().toLowerCase();
+    let data: any = null;
+    const byUsername = await supabase.from('users').select('*').ilike('username', value).maybeSingle();
+    if (byUsername.error) throw byUsername.error;
+    if (byUsername.data) data = byUsername.data;
+    if (!data) {
+      const byEmail = await supabase.from('users').select('*').ilike('email', value).maybeSingle();
+      if (byEmail.error) throw byEmail.error;
+      data = byEmail.data;
+    }
+    if (!data) throw new Error('No account found with that username or email.');
+    if (!data.is_active) throw new Error('This account is deactivated. Please contact your administrator.');
+    if (!data.security_answer_hash) throw new Error('This account has no security answer set. Please contact your administrator.');
+
+    const answerHash = await sha256Hex(answer.trim());
+    if (answerHash !== data.security_answer_hash) {
+      return false;
+    }
+
+    const passwordHash = await sha256Hex(newPassword);
+    const { error } = await supabase.from('users').update({ password_hash: passwordHash }).eq('id', data.id);
+    if (error) throw error;
+    return true;
+  },
+
+  /**
+   * Verifies the current password for a logged-in user and updates it.
+   * Returns false when the current password is wrong (throws for other failures).
+   */
+  async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<boolean> {
+    guardConfigured();
+    const { data, error } = await supabase.from('users').select('password_hash').eq('id', userId).maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('User account not found.');
+
+    const currentHash = await sha256Hex(currentPassword);
+    if (currentHash !== data.password_hash) {
+      return false;
+    }
+
+    const passwordHash = await sha256Hex(newPassword);
+    const { error: updateError } = await supabase.from('users').update({ password_hash: passwordHash }).eq('id', userId);
+    if (updateError) throw updateError;
+    return true;
   },
 
   async saveQuickSaleButton(button: QuickSaleButton) { await runOps([{ id: opId(), mode: 'upsert', table: 'quick_sale_buttons', row: quickButtonToDb(button) }]); },

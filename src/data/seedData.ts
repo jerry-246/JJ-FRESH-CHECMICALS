@@ -24,6 +24,8 @@ import {
 // ============================================
 // SYSTEM SETTINGS
 // ============================================
+export const DEFAULT_SECURITY_QUESTION = "Your mother's maiden name?";
+
 export const defaultSettings: SystemSettings = {
   businessName: 'JJ Fresh Chemicals',
   businessAddress: 'Plot 45, Kampala Road, Uganda',
@@ -77,6 +79,8 @@ export const users: User[] = [
     branchId: null,
     isActive: true,
     createdAt: '2024-01-01T00:00:00Z',
+    securityQuestion: DEFAULT_SECURITY_QUESTION,
+    securityAnswer: '1234',
   },
   {
     id: 'user-2',
@@ -89,6 +93,8 @@ export const users: User[] = [
     branchId: null,
     isActive: true,
     createdAt: '2024-01-01T00:00:00Z',
+    securityQuestion: DEFAULT_SECURITY_QUESTION,
+    securityAnswer: '1234',
   },
   {
     id: 'user-3',
@@ -101,6 +107,8 @@ export const users: User[] = [
     branchId: 'branch-1',
     isActive: true,
     createdAt: '2024-01-20T08:00:00Z',
+    securityQuestion: DEFAULT_SECURITY_QUESTION,
+    securityAnswer: '1234',
   },
   {
     id: 'user-4',
@@ -113,6 +121,8 @@ export const users: User[] = [
     branchId: 'branch-2',
     isActive: true,
     createdAt: '2024-02-05T08:00:00Z',
+    securityQuestion: DEFAULT_SECURITY_QUESTION,
+    securityAnswer: '1234',
   },
 ];
 

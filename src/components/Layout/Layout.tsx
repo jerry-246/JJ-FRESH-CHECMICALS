@@ -25,6 +25,7 @@ export const Layout: React.FC<LayoutProps> = ({
     pos: 'Point of Sale',
     products: 'Products',
     categories: 'Categories',
+    branches: 'Branches',
     suppliers: 'Suppliers',
     customers: 'Customers',
     stock: 'Stock Management',

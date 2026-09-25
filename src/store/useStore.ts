@@ -326,7 +326,7 @@ export const useStore = create<POSState>()((set, get) => ({
       users: state.users.map((u) => (u.id === id ? updated : u)),
     }));
     notifySuccess(`${updated.firstName} ${updated.lastName}'s account updated.`, 'Users');
-    void api.saveUser(updated).catch((err) => {
+    void api.updateUserProfile(id, updates).catch((err) => {
       reportError(err, 'Save user');
       set((state) => ({
         users: state.users.map((u) => (u.id === id && u === updated ? user : u)),
@@ -342,7 +342,7 @@ export const useStore = create<POSState>()((set, get) => ({
       users: state.users.map((u) => (u.id === id ? updated : u)),
     }));
     notifySuccess(`${user.firstName} ${user.lastName} deactivated.`, 'Users');
-    void api.saveUser(updated).catch((err) => {
+    void api.updateUserProfile(id, { isActive: false }).catch((err) => {
       reportError(err, 'Save user');
       set((state) => ({
         users: state.users.map((u) => (u.id === id && u === updated ? user : u)),

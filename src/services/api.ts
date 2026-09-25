@@ -441,22 +441,34 @@ export const api = {
   // ---------- Writes ----------
 
   async saveUser(user: User) {
+    // CREATE path (new account). The form requires a password + security
+    // answer, so the row always carries both hashes and can be safely upserted.
     const passwordHash = user.password ? await sha256Hex(user.password) : undefined;
     const answerHash = user.securityAnswer ? await sha256Hex(user.securityAnswer) : undefined;
-    const row = userToDb(user, passwordHash, answerHash);
-    if (passwordHash === undefined && answerHash === undefined) {
-      // Metadata-only change (branch, role, profile, active flag, ...). Never
-      // upsert here: the INSERT candidate would violate `password_hash not null`
-      // because the app does not store the hash, so Postgres aborts before the
-      // ON CONFLICT branch can run. A targeted UPDATE also guarantees we never
-      // wipe a hash we don't know about.
-      const { error } = await supabase.from('users').update(row).eq('id', user.id);
-      if (error) throw error;
-      return;
-    }
-    // A password or security answer is being set: a full upsert is safe because
-    // the incoming row carries the hashes needed to satisfy the constraints.
-    await runOps([{ id: opId(), mode: 'upsert', table: 'users', row }]);
+    await runOps([{ id: opId(), mode: 'upsert', table: 'users', row: userToDb(user, passwordHash, answerHash) }]);
+  },
+
+  /**
+   * Profile update on an EXISTING user. Uses a targeted UPDATE so it never
+   * inserts a row and never overwrites hashes it was not explicitly given.
+   * This avoids the `password_hash NOT NULL` failure that a full-object
+   * upsert triggers (the app does not store the hash, so the INSERT candidate
+   * would be rejected before ON CONFLICT can run).
+   */
+  async updateUserProfile(id: string, changes: Partial<User>) {
+    const row: Record<string, unknown> = {};
+    if (changes.username !== undefined) row.username = changes.username;
+    if (changes.email !== undefined) row.email = changes.email || '';
+    if (changes.firstName !== undefined) row.first_name = changes.firstName;
+    if (changes.lastName !== undefined) row.last_name = changes.lastName;
+    if (changes.role !== undefined) row.role = changes.role;
+    if (changes.branchId !== undefined) row.branch_id = changes.branchId || null;
+    if (changes.isActive !== undefined) row.is_active = changes.isActive;
+    if (changes.securityQuestion !== undefined) row.security_question = changes.securityQuestion || null;
+    if (changes.password !== undefined) row.password_hash = await sha256Hex(changes.password);
+    if (changes.securityAnswer !== undefined) row.security_answer_hash = await sha256Hex(changes.securityAnswer);
+    const { error } = await supabase.from('users').update(row).eq('id', id);
+    if (error) throw error;
   },
   async saveBranch(branch: Branch) { await runOps([{ id: opId(), mode: 'upsert', table: 'branches', row: branchToDb(branch) }]); },
   async deleteBranch(id: string) {

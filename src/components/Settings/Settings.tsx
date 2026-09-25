@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, RotateCcw, Upload } from 'lucide-react';
+import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, RotateCcw } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { api } from '../../services/api';
+import { uploadProductImage } from '../../services/api';
 
 export const Settings: React.FC = () => {
   const { settings, updateSettings } = useStore();
@@ -96,7 +96,7 @@ export const Settings: React.FC = () => {
                   const file = e.target.files?.[0];
                   if (!file) return;
                   try {
-                    const url = await api.uploadProductImage(file, 'logo');
+                    const url = await uploadProductImage(file, 'logo');
                     const updated = { ...formData, logoUrl: url };
                     setFormData(updated);
                     updateSettings(updated);

@@ -140,7 +140,7 @@ export const QuickSalesManager: React.FC = () => {
                   key={qb.id}
                   className={`${color.bg} text-white rounded-xl px-4 py-2.5 text-sm font-semibold whitespace-nowrap shadow-sm`}
                 >
-                  ⚡ {qb.label}
+                  <Zap size={16} className="inline-block mr-1 -mt-0.5" />{qb.label}
                   <span className="ml-2 text-xs opacity-80">{formatCurrency(Math.round(buttonTotal(qb.items)))}</span>
                 </div>
               );
@@ -346,8 +346,8 @@ export const QuickSalesManager: React.FC = () => {
               </div>
 
               <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3 text-xs text-blue-700 dark:text-blue-400">
-                When a cashier taps this button, the system will: check stock → deduct it from the
-                branch → create a cash sale (paid in full) → write it to Sales History → log the
+                When a cashier taps this button, the system will: check stock, deduct it from the
+                branch, create a cash sale (paid in full), write it to Sales History, and log the
                 audit trail.
               </div>
 

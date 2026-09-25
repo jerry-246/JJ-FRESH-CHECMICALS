@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Home, ShoppingCart, Package, BarChart3, ClipboardList } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { InstallPrompt } from '../PWA/InstallPrompt';
@@ -64,6 +65,7 @@ export const Layout: React.FC<LayoutProps> = ({
           isDarkMode={isDarkMode}
           onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
           pageTitle={pageTitles[activePage] || 'Dashboard'}
+          onNavigate={(page) => { onPageChange(page); setSidebarOpen(false); }}
         />
 
         <main className="flex-1 overflow-auto p-3 sm:p-4 lg:p-6 pb-20 sm:pb-6">
@@ -74,11 +76,11 @@ export const Layout: React.FC<LayoutProps> = ({
         <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 z-40">
           <div className="flex justify-around items-center py-2">
             {[
-              { id: 'dashboard', label: 'Home', icon: '🏠' },
-              { id: 'pos', label: 'POS', icon: '🛒' },
-              { id: 'products', label: 'Products', icon: '📦' },
-              { id: 'sales', label: 'Sales', icon: '📊' },
-              { id: 'expenses', label: 'Expenses', icon: '📝' },
+              { id: 'dashboard', label: 'Home', icon: Home },
+              { id: 'pos', label: 'POS', icon: ShoppingCart },
+              { id: 'products', label: 'Products', icon: Package },
+              { id: 'sales', label: 'Sales', icon: BarChart3 },
+              { id: 'expenses', label: 'Expenses', icon: ClipboardList },
             ].map((item) => (
               <button
                 key={item.id}
@@ -89,7 +91,7 @@ export const Layout: React.FC<LayoutProps> = ({
                     : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
-                <span className="text-xl">{item.icon}</span>
+                <item.icon size={22} />
                 <span className="text-xs font-medium">{item.label}</span>
               </button>
             ))}

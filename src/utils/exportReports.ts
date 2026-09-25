@@ -262,7 +262,7 @@ export function exportToPDF(report: ReportData): void {
       </style>
     </head>
     <body>
-      <button class="print-button no-print" onclick="window.print()">📥 Save as PDF / Print</button>
+      <button class="print-button no-print" onclick="window.print()">Save as PDF / Print</button>
       
       <div class="header">
         <div class="business-name">${businessName}</div>

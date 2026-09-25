@@ -48,6 +48,37 @@ import {
 } from '../data/seedData';
 import { api, clearApiTokens } from '../services/api';
 
+const AUTH_STORAGE_KEY = 'jj-pos-auth';
+
+function loadStoredAuth(): { currentUser: User | null; isAuthenticated: boolean } {
+  try {
+    const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(AUTH_STORAGE_KEY) : null;
+    if (!raw) return { currentUser: null, isAuthenticated: false };
+    const parsed = JSON.parse(raw);
+    return {
+      currentUser: parsed && parsed.currentUser ? parsed.currentUser : null,
+      isAuthenticated: !!(parsed && parsed.isAuthenticated),
+    };
+  } catch {
+    return { currentUser: null, isAuthenticated: false };
+  }
+}
+
+function persistAuth(user: User | null, isAuthenticated: boolean) {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    if (!isAuthenticated || !user) {
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    } else {
+      sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ currentUser: user, isAuthenticated: true }));
+    }
+  } catch {
+    // Non-fatal; session simply won't survive a refresh.
+  }
+}
+
+const storedAuth = loadStoredAuth();
+
 interface POSState {
   // Auth
   currentUser: User | null;
@@ -178,8 +209,8 @@ interface POSState {
 
 export const useStore = create<POSState>()((set, get) => ({
   // Initial Auth State
-  currentUser: null,
-  isAuthenticated: false,
+  currentUser: storedAuth.currentUser,
+  isAuthenticated: storedAuth.isAuthenticated,
 
   // Initial Data
   users: seedUsers,
@@ -207,8 +238,16 @@ export const useStore = create<POSState>()((set, get) => ({
   // Auth Actions
   login: async (username: string, password: string) => {
     const user = await api.login(username, password);
-    const data = await api.loadAll();
+    let data: Record<string, unknown> = {};
+    try {
+      data = await api.loadAll();
+    } catch {
+      // Data refresh failed (e.g. a table is temporarily unavailable).
+      // Still sign the user in so they are not bounced back to the login page.
+      data = {};
+    }
     set({ ...data, currentUser: user, isAuthenticated: true });
+    persistAuth(user, true);
     get().addAuditLog({
       id: `log-${Date.now()}`,
       action: 'login',
@@ -235,6 +274,7 @@ export const useStore = create<POSState>()((set, get) => ({
       });
     }
     clearApiTokens();
+    persistAuth(null, false);
     set({ currentUser: null, isAuthenticated: false });
   },
 

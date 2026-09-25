@@ -29,6 +29,7 @@ export const defaultSettings: SystemSettings = {
   businessAddress: 'Plot 45, Kampala Road, Uganda',
   businessPhone: '+256 700 123456',
   businessEmail: 'info@jjfreshchemicals.ug',
+  logoUrl: '',
   taxRate: 18,
   currency: 'UGX',
   lowStockThreshold: 20,

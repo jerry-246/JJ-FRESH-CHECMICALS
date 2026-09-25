@@ -448,7 +448,7 @@ export const Reports: React.FC = () => {
             className="flex items-center gap-2 px-3 py-2 bg-slate-600 hover:bg-slate-700 text-white rounded-lg transition-colors text-sm"
             title="Refresh data"
           >
-            🔄 Refresh
+            <RefreshCw size={18} /> Refresh
           </button>
           <button
             onClick={handleExportExcel}

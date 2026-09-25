@@ -15,15 +15,18 @@ export const Login: React.FC = () => {
     setError('');
     setIsLoading(true);
 
-    // Simulate API delay
     await new Promise((resolve) => setTimeout(resolve, 300));
 
-    const success = await login(username, password);
-    
-    if (!success) {
-      setError('Invalid username or password. Please check your credentials.');
+    try {
+      const success = await login(username, password);
+      if (!success) {
+        setError('Invalid username or password. Please check your credentials.');
+      }
+    } catch (err) {
+      setError('Unable to sign in right now. Please check your connection and try again.');
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
 
   return (

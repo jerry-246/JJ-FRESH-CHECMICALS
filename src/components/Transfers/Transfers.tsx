@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeftRight, Plus, Check, X, Clock, CheckCircle } from 'lucide-react';
+import { ArrowLeftRight, Plus, Check, X, Clock, CheckCircle, ArrowRight } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
 export const Transfers: React.FC = () => {
@@ -106,8 +106,10 @@ export const Transfers: React.FC = () => {
                     <ArrowLeftRight size={24} className="text-blue-600 dark:text-blue-400" />
                   </div>
                   <div>
-                    <p className="font-semibold text-slate-800 dark:text-white">
-                      {fromBranch?.name} → {toBranch?.name}
+                    <p className="font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+                      {fromBranch?.name}
+                      <ArrowRight size={16} className="text-slate-400" />
+                      {toBranch?.name}
                     </p>
                     <p className="text-sm text-slate-500">
                       {new Date(transfer.createdAt).toLocaleString()}

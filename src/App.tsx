@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from './store/useStore';
-import { supabase, isSupabaseConfigured } from './services/supabase';
+import { isSupabaseConfigured } from './services/supabase';
 import { Login } from './components/Login/Login';
 import { Layout } from './components/Layout/Layout';
 import { Dashboard } from './components/Dashboard/Dashboard';

@@ -32,6 +32,7 @@ interface CartItem {
 export const PointOfSale: React.FC = () => {
   const {
     products,
+    categories,
     branchStocks,
     branches,
     currentUser,
@@ -56,6 +57,7 @@ export const PointOfSale: React.FC = () => {
   const activeBranchId: string = isAdmin ? selectedBranchId : (userBranchId || 'branch-1');
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [activeCategory, setActiveCategory] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
@@ -140,8 +142,23 @@ export const PointOfSale: React.FC = () => {
     return stock?.quantity || 0;
   };
 
+  const getStockBadge = (product: Product) => {
+    const stock = getStock(product.id);
+    if (stock <= 0) {
+      return { label: 'Out of stock', cls: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' };
+    }
+    if (stock <= product.minimumStock) {
+      return { label: `Low: ${stock}`, cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' };
+    }
+    return { label: `${stock} in stock`, cls: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' };
+  };
+
+  const visibleCategories = categories.filter((cat) => cat.isActive);
+  const categoryName = (id: string) => categories.find((c) => c.id === id)?.name || '';
+
   const filteredProducts = products.filter((product) => {
     if (!product.isActive) return false;
+    if (activeCategory && product.categoryId !== activeCategory) return false;
     const stock = getStock(product.id);
     const matchesSearch =
       product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -403,6 +420,31 @@ export const PointOfSale: React.FC = () => {
           </div>
         </div>
 
+        {/* Category Filter Chips */}
+        {visibleCategories.length > 0 && (
+          <div className="mb-4">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+              {['', ...visibleCategories.map((cat) => cat.id)].map((catId) => {
+                const cat = catId ? categories.find((x) => x.id === catId) : null;
+                const active = catId === activeCategory;
+                return (
+                  <button
+                    key={catId || 'all'}
+                    onClick={() => setActiveCategory(catId)}
+                    className={`shrink-0 px-4 py-2 rounded-full text-sm font-semibold border transition-colors ${
+                      active
+                        ? 'bg-emerald-500 border-emerald-500 text-white'
+                        : 'bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-emerald-400'
+                    }`}
+                  >
+                    {cat ? cat.name : 'All Products'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Admin Branch Selector */}
         {isAdmin && (
           <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
@@ -461,16 +503,31 @@ export const PointOfSale: React.FC = () => {
 
         {/* Products Grid */}
         <div className="flex-1 overflow-y-auto bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                {filteredProducts.length} product{filteredProducts.length === 1 ? '' : 's'} available
+              </p>
+            </div>
+            {activeCategory && (
+              <button
+                onClick={() => setActiveCategory('')}
+                className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
+              >
+                Clear category filter
+              </button>
+            )}
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-3">
             {filteredProducts.map((product) => {
-              const stock = getStock(product.id);
+              const badge = getStockBadge(product);
               return (
                 <button
                   key={product.id}
                   onClick={() => addToCart(product)}
-                  className="p-3 bg-slate-50 dark:bg-slate-700/50 rounded-lg border border-slate-200 dark:border-slate-600 hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-all text-left group"
+                  className="group flex flex-col p-3 bg-white dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 rounded-xl hover:border-emerald-500 hover:shadow-md active:scale-[0.98] transition-all text-left"
                 >
-                  <div className="w-12 h-12 rounded-lg mb-2 overflow-hidden bg-slate-200 dark:bg-slate-600 flex items-center justify-center group-hover:bg-emerald-100 dark:group-hover:bg-emerald-800/30">
+                  <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-600 flex items-center justify-center mb-2">
                     {product.imageUrl ? (
                       <img
                         src={product.imageUrl}
@@ -478,21 +535,24 @@ export const PointOfSale: React.FC = () => {
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <ShoppingCart
-                        size={20}
-                        className="text-slate-400 group-hover:text-emerald-500"
-                      />
+                      <div className="flex flex-col items-center justify-center text-slate-400 group-hover:text-emerald-500 transition-colors">
+                        <ShoppingCart size={26} />
+                        <span className="text-[10px] mt-1">{categoryName(product.categoryId) || 'Product'}</span>
+                      </div>
                     )}
                   </div>
-                  <p className="font-medium text-slate-800 dark:text-white text-sm truncate">
+                  <p className="font-semibold text-slate-800 dark:text-white text-sm leading-tight line-clamp-2 mb-1">
                     {product.name}
                   </p>
-                  <p className="text-emerald-600 dark:text-emerald-400 font-bold">
+                  <p className="text-emerald-600 dark:text-emerald-400 font-extrabold text-base">
                     {formatCurrency(product.sellingPrice)}
                   </p>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Stock: {stock}
-                  </p>
+                  <div className="flex items-center justify-between mt-1.5 gap-1">
+                    <span className="text-[11px] text-slate-400 truncate">{categoryName(product.categoryId) || 'General'}</span>
+                    <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${badge.cls}`}>
+                      {badge.label}
+                    </span>
+                  </div>
                 </button>
               );
             })}
@@ -501,6 +561,7 @@ export const PointOfSale: React.FC = () => {
             <div className="flex flex-col items-center justify-center py-12 text-slate-500">
               <ShoppingCart size={48} className="mb-4 opacity-50" />
               <p>No products found</p>
+              {searchTerm && <p className="text-sm">Try a different search or category</p>}
             </div>
           )}
         </div>

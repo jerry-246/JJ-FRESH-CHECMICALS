@@ -14,6 +14,7 @@ import { PointOfSale } from './components/POS/PointOfSale';
 import { StockManagement } from './components/Stock/StockManagement';
 import { Transfers } from './components/Transfers/Transfers';
 import { SalesHistory } from './components/Sales/SalesHistory';
+import { TodaySales } from './components/Sales/TodaySales';
 import { Reports } from './components/Reports/Reports';
 import { Notifications } from './components/Notifications/Notifications';
 import { Users } from './components/Users/Users';
@@ -95,7 +96,7 @@ function App() {
     }
     switch (activePage) {
       case 'dashboard':
-        return <Dashboard />;
+        return <Dashboard onNavigate={setActivePage} />;
       case 'pos':
         return <PointOfSale />;
       case 'products':
@@ -122,6 +123,8 @@ function App() {
         return <Transfers />;
       case 'sales':
         return <SalesHistory />;
+      case 'today-sales':
+        return <TodaySales onNavigate={setActivePage} />;
       case 'expenses':
         return <Expenses />;
       case 'credits':

@@ -27,7 +27,7 @@ import { formatCurrency } from '../../data/seedData';
 
 const COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444'];
 
-export const Dashboard: React.FC = () => {
+export const Dashboard: React.FC<{ onNavigate?: (page: string) => void }> = ({ onNavigate }) => {
   const {
     currentUser,
     sales,
@@ -283,6 +283,7 @@ export const Dashboard: React.FC = () => {
       icon: React.ReactNode;
       color: string;
       subtitle?: string;
+      onClick?: () => void;
     }> = [
       {
         title: `Today — ${today}`,
@@ -290,22 +291,27 @@ export const Dashboard: React.FC = () => {
         icon: <DollarSign size={24} />,
         color: 'bg-emerald-500',
         subtitle: `${stats.todayTransactions} transactions · from sales history`,
+        onClick: onNavigate ? () => onNavigate('today-sales') : undefined,
       },
-      {
+    ];
+
+    // Revenue analytics (Last 7 Days / This Month) are restricted to administrators
+    if (isAdmin) {
+      cards.push({
         title: 'Last 7 Days',
         value: formatCurrency(stats.weekRevenue),
         icon: <TrendingUp size={24} />,
         color: 'bg-indigo-500',
         subtitle: changeLabel,
-      },
-      {
+      });
+      cards.push({
         title: 'This Month',
         value: formatCurrency(stats.monthRevenue),
         icon: <TrendingUp size={24} />,
         color: 'bg-cyan-600',
         subtitle: 'From sales history',
-      },
-    ];
+      });
+    }
 
     // Show Profit & Margin only to admins
     if (isAdmin) {
@@ -375,7 +381,7 @@ export const Dashboard: React.FC = () => {
     }
 
     return cards;
-  }, [stats, isAdmin]);
+  }, [stats, isAdmin, onNavigate]);
 
   return (
     <div className="space-y-6">
@@ -384,7 +390,14 @@ export const Dashboard: React.FC = () => {
         {statCards.map((stat, index) => (
           <div
             key={index}
-            className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700"
+            role={stat.onClick ? 'button' : undefined}
+            tabIndex={stat.onClick ? 0 : undefined}
+            onClick={stat.onClick}
+            onKeyDown={stat.onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stat.onClick!(); } } : undefined}
+            title={stat.onClick ? 'View today\'s sales' : undefined}
+            className={`bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700 ${
+              stat.onClick ? 'cursor-pointer hover:border-emerald-500 hover:shadow-md transition-all group' : ''
+            }`}
           >
             <div className="flex items-start justify-between">
               <div className="min-w-0 flex-1">
@@ -395,7 +408,10 @@ export const Dashboard: React.FC = () => {
                   {stat.value}
                 </p>
                 {stat.subtitle && (
-                  <p className="text-xs text-emerald-600 font-medium mt-1">{stat.subtitle}</p>
+                  <p className={`text-xs font-medium mt-1 ${stat.onClick ? 'text-emerald-600 dark:text-emerald-400 group-hover:underline' : 'text-emerald-600 dark:text-emerald-400'}`}>{stat.subtitle}</p>
+                )}
+                {stat.onClick && (
+                  <p className="text-[11px] text-slate-400 mt-1 opacity-0 group-hover:opacity-100 transition-opacity">Tap to view today's sales</p>
                 )}
               </div>
               <div className={`${stat.color} p-2.5 rounded-lg text-white flex-shrink-0`}>

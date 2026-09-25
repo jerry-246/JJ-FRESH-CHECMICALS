@@ -35,6 +35,7 @@ export const Layout: React.FC<LayoutProps> = ({
     capital: 'Capital & Account',
     transfers: 'Stock Transfers',
     sales: 'Sales History',
+    'today-sales': "Today's Sales",
     expenses: 'Expenses',
     credits: 'Credit Sales',
     'cash-credits': 'Cash Credits',

@@ -1,13 +1,14 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Edit2, Truck, X, Save, Phone, Mail, MapPin, Power, Trash2 } from 'lucide-react';
+import { Plus, Edit2, Truck, X, Save, Phone, Mail, MapPin, Power, Trash2, Eye, Send, HelpCircle } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { Supplier } from '../../types';
+import { Supplier, StockRequestItem } from '../../types';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { FormError } from '../ui/FormError';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { formatCurrency } from '../../data/seedData';
 
 export const Suppliers: React.FC = () => {
-  const { suppliers, products, currentUser, addSupplier, updateSupplier, activateSupplier, deactivateSupplier, deleteSupplier } = useStore();
+  const { suppliers, products, branchStocks, branches, currentUser, addSupplier, updateSupplier, activateSupplier, deactivateSupplier, deleteSupplier, createStockRequest } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -23,6 +24,95 @@ export const Suppliers: React.FC = () => {
   });
 
   const isAdmin = currentUser?.role === 'admin';
+  const userBranchId = currentUser?.branchId;
+
+  // --- Supplier detail + resupply ---
+  const [detail, setDetail] = useState<Supplier | null>(null);
+  const [detailBranch, setDetailBranch] = useState<string>('');
+  const [resupplyFor, setResupplyFor] = useState<Supplier | null>(null);
+  const [resupplyBranch, setResupplyBranch] = useState<string>('');
+  const [resupplyItems, setResupplyItems] = useState<StockRequestItem[]>([]);
+  const [notes, setNotes] = useState('');
+  const [resupplyError, setResupplyError] = useState('');
+
+  const stockFor = (productId: string, branchId: string | null) => {
+    if (branchId) {
+      const bs = branchStocks.find((x) => x.productId === productId && x.branchId === branchId);
+      return bs?.quantity || 0;
+    }
+    return branchStocks.filter((x) => x.productId === productId).reduce((s, x) => s + x.quantity, 0);
+  };
+
+  const stockBadge = (product: { id: string; minimumStock: number }) => {
+    const qty = stockFor(product.id, detailBranch || null);
+    if (qty <= 0) {
+      return { label: 'Out of stock', cls: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' };
+    }
+    if (qty <= product.minimumStock) {
+      return { label: `Low: ${qty}`, cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' };
+    }
+    return { label: `In stock: ${qty}`, cls: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' };
+  };
+
+  const supplierProducts = (supplier: Supplier) =>
+    products.filter((p) => p.supplierId === supplier.id && p.isActive);
+
+  const openDetail = (supplier: Supplier) => {
+    setDetailBranch(isAdmin ? '' : (userBranchId || ''));
+    setDetail(supplier);
+  };
+
+  const openResupply = (supplier: Supplier) => {
+    setResupplyFor(supplier);
+    setResupplyBranch(userBranchId || branches[0]?.id || 'branch-1');
+    setResupplyItems(
+      products
+        .filter((p) => p.supplierId === supplier.id && p.isActive)
+        .map((p) => ({ productId: p.id, requestedQuantity: 1, unitCost: p.buyingPrice, totalCost: p.buyingPrice }))
+    );
+    setNotes('');
+    setResupplyError('');
+  };
+
+  const updateResupplyItem = (index: number, field: keyof StockRequestItem, value: any) => {
+    setResupplyItems((prev) =>
+      prev.map((item, i) => {
+        if (i !== index) return item;
+        const next = { ...item, [field]: value };
+        next.totalCost = next.unitCost * (next.requestedQuantity || 0);
+        return next;
+      })
+    );
+  };
+
+  const resupplyTotal = resupplyItems.reduce((sum, item) => sum + item.totalCost, 0);
+
+  const submitResupply = (e: React.FormEvent) => {
+    e.preventDefault();
+    setResupplyError('');
+    if (!resupplyFor || !resupplyBranch) {
+      setResupplyError('Select a destination branch for the resupply.');
+      return;
+    }
+    const validItems = resupplyItems.filter((i) => i.productId && i.requestedQuantity > 0);
+    if (validItems.length === 0) {
+      setResupplyError('Enter a quantity greater than zero for at least one product.');
+      return;
+    }
+    createStockRequest({
+      id: `sr-${Date.now()}`,
+      requestNumber: `REQ-${String(suppliers.length + 1).padStart(5, '0')}`,
+      branchId: resupplyBranch,
+      requestedBy: currentUser?.id || '',
+      items: validItems,
+      totalCost: validItems.reduce((sum, it) => sum + it.totalCost, 0),
+      status: 'pending',
+      notes: notes.trim() || `Resupply request from ${resupplyFor.name}`,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    setResupplyFor(null);
+  };
 
   const filteredSuppliers = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
@@ -172,7 +262,11 @@ export const Suppliers: React.FC = () => {
                           <Truck size={18} className={supplier.isActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'} />
                         </div>
                         <div className="min-w-0">
-                          <p className="font-medium text-slate-800 dark:text-white truncate flex items-center gap-2">
+                          <p
+                            onClick={() => openDetail(supplier)}
+                            title="View products & stock"
+                            className="font-medium text-slate-800 dark:text-white truncate flex items-center gap-2 cursor-pointer hover:text-blue-500"
+                          >
                             {supplier.name}
                             {!supplier.isActive && (
                               <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300">
@@ -190,6 +284,13 @@ export const Suppliers: React.FC = () => {
                     {isAdmin && (
                       <td className="px-4 py-4 text-right">
                         <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => openDetail(supplier)}
+                            title="View products & stock"
+                            className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg"
+                          >
+                            <Eye size={16} />
+                          </button>
                           <button
                             onClick={() => openModal(supplier)}
                             title="Edit supplier"
@@ -297,6 +398,24 @@ export const Suppliers: React.FC = () => {
                 <span>{supplier.address}</span>
               </div>
             </div>
+            <div className="flex flex-wrap gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-700">
+              <button
+                onClick={() => openDetail(supplier)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-lg text-xs font-medium transition-colors"
+              >
+                <Eye size={14} />
+                Products &amp; Stock
+              </button>
+              {isAdmin && (
+                <button
+                  onClick={() => openResupply(supplier)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 rounded-lg text-xs font-medium transition-colors"
+                >
+                  <Send size={14} />
+                  Request Resupply
+                </button>
+              )}
+            </div>
           </div>
         ))}
       </div>
@@ -350,6 +469,231 @@ export const Suppliers: React.FC = () => {
                 <button type="submit" className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg flex items-center gap-2">
                   <Save size={18} />
                   {editingSupplier ? 'Update' : 'Add'} Supplier
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Supplier Detail Modal — products + stock status */}
+      {detail && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 bg-blue-100 dark:bg-blue-900/30 rounded-lg flex items-center justify-center">
+                    <Truck size={22} className="text-blue-600 dark:text-blue-400" />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-semibold text-slate-800 dark:text-white">{detail.name}</h3>
+                    <p className="text-sm text-slate-500">Contact: {detail.contactPerson}</p>
+                  </div>
+                </div>
+                <button onClick={() => setDetail(null)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  <X size={20} className="text-slate-400" />
+                </button>
+              </div>
+            </div>
+            <div className="p-6">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5 text-sm">
+                <div className="bg-slate-50 dark:bg-slate-700/30 rounded-lg p-3">
+                  <p className="text-xs text-slate-500">Phone</p>
+                  <p className="font-medium text-slate-800 dark:text-white">{detail.phone || '-'}</p>
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-700/30 rounded-lg p-3">
+                  <p className="text-xs text-slate-500">Email</p>
+                  <p className="font-medium text-slate-800 dark:text-white truncate">{detail.email || '-'}</p>
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-700/30 rounded-lg p-3">
+                  <p className="text-xs text-slate-500">Address</p>
+                  <p className="font-medium text-slate-800 dark:text-white truncate">{detail.address || '-'}</p>
+                </div>
+              </div>
+
+              {isAdmin && (
+                <div className="flex items-center gap-3 mb-4">
+                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300">View stock for:</span>
+                  <select
+                    value={detailBranch}
+                    onChange={(e) => setDetailBranch(e.target.value)}
+                    className="px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm font-medium"
+                  >
+                    <option value="">All branches (total)</option>
+                    {branches.filter((b) => b.isActive).map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <h4 className="font-medium text-slate-800 dark:text-white mb-3">
+                {supplierProducts(detail).length} product{supplierProducts(detail).length === 1 ? '' : 's'} supplied
+              </h4>
+
+              {supplierProducts(detail).length === 0 ? (
+                <div className="bg-slate-50 dark:bg-slate-700/30 rounded-xl p-8 text-center text-slate-500">
+                  No products are currently linked to this supplier.
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
+                  <table className="w-full text-sm">
+                    <thead className="bg-slate-50 dark:bg-slate-700/50">
+                      <tr>
+                        <th className="px-4 py-2.5 text-left text-xs font-medium text-slate-500 uppercase">Product</th>
+                        <th className="px-4 py-2.5 text-left text-xs font-medium text-slate-500 uppercase hidden sm:table-cell">SKU</th>
+                        <th className="px-4 py-2.5 text-left text-xs font-medium text-slate-500 uppercase">Buying Price</th>
+                        <th className="px-4 py-2.5 text-right text-xs font-medium text-slate-500 uppercase">Stock</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                      {supplierProducts(detail).map((p) => {
+                        const badge = stockBadge(p);
+                        return (
+                          <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
+                            <td className="px-4 py-3 font-medium text-slate-800 dark:text-white">{p.name}</td>
+                            <td className="px-4 py-3 text-slate-500 hidden sm:table-cell">{p.sku}</td>
+                            <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{formatCurrency(p.buyingPrice)}</td>
+                            <td className="px-4 py-3 text-right">
+                              <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium ${badge.cls}`}>
+                                {badge.label}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {isAdmin && (
+                <div className="mt-5 flex justify-end">
+                  <button
+                    onClick={() => {
+                      const s = detail;
+                      setDetail(null);
+                      openResupply(s);
+                    }}
+                    className="flex items-center gap-2 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-sm font-semibold transition-colors"
+                  >
+                    <Send size={16} />
+                    Request Resupply
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Resupply Request Modal (admin only) */}
+      {resupplyFor && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="p-4 md:p-6 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg md:text-xl font-semibold text-slate-800 dark:text-white">
+                    Resupply from {resupplyFor.name}
+                  </h3>
+                  <p className="text-sm text-slate-500">Creates a stock request for HQ approval</p>
+                </div>
+                <button onClick={() => setResupplyFor(null)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  <X size={20} className="text-slate-400" />
+                </button>
+              </div>
+            </div>
+            <form onSubmit={submitResupply} className="p-4 md:p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Destination branch *
+                </label>
+                <select
+                  value={resupplyBranch}
+                  onChange={(e) => setResupplyBranch(e.target.value)}
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                >
+                  {branches.filter((b) => b.isActive).map((b) => (
+                    <option key={b.id} value={b.id}>{b.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                  Products
+                </label>
+                <div className="space-y-2">
+                  {resupplyItems.map((item, index) => {
+                    const product = products.find((p) => p.id === item.productId);
+                    const currentStock = stockFor(item.productId, resupplyBranch);
+                    return (
+                      <div key={item.productId} className="flex items-center gap-3 bg-slate-50 dark:bg-slate-700/30 rounded-lg p-3">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-slate-800 dark:text-white truncate">{product?.name}</p>
+                          <p className="text-xs text-slate-500">
+                            @ {formatCurrency(item.unitCost)} · stock now: {currentStock}
+                          </p>
+                        </div>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.0001"
+                          value={item.requestedQuantity}
+                          onChange={(e) => updateResupplyItem(index, 'requestedQuantity', parseFloat(e.target.value) || 0)}
+                          className="w-24 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg text-sm text-center font-medium"
+                          placeholder="Qty"
+                        />
+                        <span className="text-sm font-semibold text-slate-800 dark:text-white w-24 text-right">
+                          {formatCurrency(item.totalCost)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {resupplyItems.length === 0 && (
+                    <div className="bg-slate-50 dark:bg-slate-700/30 rounded-lg p-6 text-center text-sm text-slate-500">
+                      This supplier has no active products to request.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Notes</label>
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                  placeholder="Optional — e.g. urgent restock after weekend sales"
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg resize-none"
+                />
+              </div>
+
+              <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-4 flex justify-between items-center">
+                <span className="font-medium text-slate-700 dark:text-slate-300">Total Estimated Cost:</span>
+                <span className="text-xl font-bold text-slate-800 dark:text-white">{formatCurrency(resupplyTotal)}</span>
+              </div>
+
+              <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3">
+                <p className="text-sm text-blue-600 dark:text-blue-400">
+                  <HelpCircle size={14} className="inline mr-1" />
+                  This request goes to HQ for approval before stock is added to the branch.
+                </p>
+              </div>
+
+              <FormError message={resupplyError} />
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                <button type="button" onClick={() => setResupplyFor(null)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg flex items-center gap-2"
+                >
+                  <Send size={18} />
+                  Submit Resupply Request
                 </button>
               </div>
             </form>

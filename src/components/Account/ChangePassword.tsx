@@ -95,8 +95,8 @@ export const ChangePassword: React.FC<ChangePasswordProps> = ({ isOpen, onClose 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-md">
+    <div className="fixed inset-0 bg-black/50 z-50 overflow-y-auto flex items-start justify-center p-4">
+      <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-md my-auto">
         <div className="p-4 md:p-6 border-b border-slate-200 dark:border-slate-700">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">

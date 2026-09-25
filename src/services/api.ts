@@ -24,6 +24,7 @@ import type {
   User,
 } from '../types';
 import { supabase, isSupabaseConfigured } from './supabase';
+import { reportError } from '../utils/errorBus';
 import * as seed from '../data/seedData';
 
 declare global {
@@ -314,6 +315,17 @@ const fetchAll = async <T>(table: string, mapper: (row: any) => T): Promise<T[]>
   return (data || []).map(mapper);
 };
 
+// Best-effort read: one missing or broken table must never take down
+// the whole load. Failures are surfaced as toasts and return [].
+const safeRows = async <T>(table: string, mapper: (row: any) => T): Promise<T[]> => {
+  try {
+    return await fetchAll(table, mapper);
+  } catch (e) {
+    reportError(e, `Load ${table}`);
+    return [];
+  }
+};
+
 export const api = {
   backfillProductImages,
 
@@ -340,30 +352,30 @@ export const api = {
       creditSales, accountBalances, capitals, stockRequests, stockAdditions,
       saleItems, requestItemRows, transferItemRows, quickSaleButtons, cashCreditRows, repaymentRows,
     ] = await Promise.all([
-      fetchAll('users', userFromDb),
-      fetchAll('branches', branchFromDb),
-      fetchAll('categories', categoryFromDb),
-      fetchAll('suppliers', supplierFromDb),
-      fetchAll('customers', customerFromDb),
-      fetchAll('products', productFromDb),
-      fetchAll('branch_stock', stockFromDb),
-      fetchAll('stock_movements', movementFromDb),
-      fetchAll('sales', (r) => r),
-      fetchAll('stock_transfers', (r) => r),
-      fetchAll('notifications', notificationFromDb),
-      fetchAll('audit_logs', auditFromDb),
-      fetchAll('expenses', expenseFromDb),
-      fetchAll('credit_sales', creditFromDb),
-      fetchAll('account_balances', balanceFromDb),
-      fetchAll('capitals', capitalFromDb),
-      fetchAll('stock_requests', (r) => r),
-      fetchAll('stock_additions', additionFromDb),
-      fetchAll('sale_items', (i) => i),
-      fetchAll('stock_request_items', (i) => i),
-      fetchAll('transfer_items', (i) => i),
-      fetchAll('quick_sale_buttons', quickButtonFromDb),
-      fetchAll('cash_credits', (r) => r),
-      fetchAll('cash_credit_repayments', (r) => r),
+      safeRows('users', userFromDb),
+      safeRows('branches', branchFromDb),
+      safeRows('categories', categoryFromDb),
+      safeRows('suppliers', supplierFromDb),
+      safeRows('customers', customerFromDb),
+      safeRows('products', productFromDb),
+      safeRows('branch_stock', stockFromDb),
+      safeRows('stock_movements', movementFromDb),
+      safeRows('sales', (r) => r),
+      safeRows('stock_transfers', (r) => r),
+      safeRows('notifications', notificationFromDb),
+      safeRows('audit_logs', auditFromDb),
+      safeRows('expenses', expenseFromDb),
+      safeRows('credit_sales', creditFromDb),
+      safeRows('account_balances', balanceFromDb),
+      safeRows('capitals', capitalFromDb),
+      safeRows('stock_requests', (r) => r),
+      safeRows('stock_additions', additionFromDb),
+      safeRows('sale_items', (i) => i),
+      safeRows('stock_request_items', (i) => i),
+      safeRows('transfer_items', (i) => i),
+      safeRows('quick_sale_buttons', quickButtonFromDb),
+      safeRows('cash_credits', (r) => r),
+      safeRows('cash_credit_repayments', (r) => r),
     ]);
 
     const salesByItem: Record<string, any[]> = {};

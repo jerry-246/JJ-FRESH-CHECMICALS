@@ -4,11 +4,13 @@ import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { Expense } from '../../types';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 export const Expenses: React.FC = () => {
   const { expenses, branches, currentUser, addExpense, updateExpense, deleteExpense } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [branchFilter, setBranchFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -181,7 +183,7 @@ export const Expenses: React.FC = () => {
                     <Edit2 size={14} />
                   </button>
                   <button
-                    onClick={() => deleteExpense(expense.id)}
+                    onClick={() => setConfirmDeleteId(expense.id)}
                     className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
                   >
                     <Trash2 size={14} />
@@ -239,7 +241,7 @@ export const Expenses: React.FC = () => {
                           <Edit2 size={14} />
                         </button>
                         <button
-                          onClick={() => deleteExpense(expense.id)}
+                          onClick={() => setConfirmDeleteId(expense.id)}
                           className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
                         >
                           <Trash2 size={14} />
@@ -345,6 +347,18 @@ export const Expenses: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmDeleteId !== null}
+        title="Delete Expense?"
+        message="This will permanently delete this expense. This cannot be undone."
+        confirmLabel="Delete"
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={() => {
+          if (confirmDeleteId) deleteExpense(confirmDeleteId);
+          setConfirmDeleteId(null);
+        }}
+      />
     </div>
   );
 };

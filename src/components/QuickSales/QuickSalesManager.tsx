@@ -3,6 +3,7 @@ import { Zap, Plus, Edit2, Trash2, X, Save, Power } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { QuickSaleButton, QuickSaleItem, QuickButtonColor } from '../../types';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 const COLOR_OPTIONS: { key: QuickButtonColor; bg: string; ring: string; dot: string }[] = [
   { key: 'emerald', bg: 'bg-emerald-500', ring: 'ring-emerald-300', dot: 'bg-emerald-500' },
@@ -26,6 +27,7 @@ export const QuickSalesManager: React.FC = () => {
 
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<QuickSaleButton | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [form, setForm] = useState({
     label: '',
     color: 'emerald' as QuickButtonColor,
@@ -206,7 +208,7 @@ export const QuickSalesManager: React.FC = () => {
                       <Edit2 size={16} />
                     </button>
                     <button
-                      onClick={() => deleteQuickSaleButton(qb.id)}
+                      onClick={() => setConfirmDeleteId(qb.id)}
                       className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
                     >
                       <Trash2 size={16} />
@@ -364,6 +366,18 @@ export const QuickSalesManager: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmDeleteId !== null}
+        title="Delete Quick Sale Button?"
+        message="This permanently removes this quick sale button. This cannot be undone."
+        confirmLabel="Delete"
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={() => {
+          if (confirmDeleteId) deleteQuickSaleButton(confirmDeleteId);
+          setConfirmDeleteId(null);
+        }}
+      />
     </div>
   );
 };

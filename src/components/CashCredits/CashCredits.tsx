@@ -16,6 +16,7 @@ import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { CashCredit, CashCreditType } from '../../types';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 const TYPE_META: Record<CashCreditType, { label: string; badge: string }> = {
   staff_advance: {
@@ -58,6 +59,7 @@ export const CashCredits: React.FC = () => {
   const [repayTarget, setRepayTarget] = useState<CashCredit | null>(null);
   const [repayAmount, setRepayAmount] = useState(0);
   const [repayNote, setRepayNote] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [branchFilter, setBranchFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [error, setError] = useState('');
@@ -406,7 +408,7 @@ export const CashCredits: React.FC = () => {
                           </button>
                         )}
                         <button
-                          onClick={() => deleteCashCredit(cc.id)}
+                          onClick={() => setConfirmDeleteId(cc.id)}
                           className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg align-middle"
                           title="Delete record"
                         >
@@ -516,7 +518,7 @@ export const CashCredits: React.FC = () => {
                   </span>
                 )}
                 <button
-                  onClick={() => deleteCashCredit(cc.id)}
+                  onClick={() => setConfirmDeleteId(cc.id)}
                   className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
                   title="Delete record"
                 >
@@ -744,6 +746,18 @@ export const CashCredits: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmDeleteId !== null}
+        title="Delete Cash Credit?"
+        message="This permanently deletes this cash credit and its repayment history. This cannot be undone."
+        confirmLabel="Delete"
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={() => {
+          if (confirmDeleteId) deleteCashCredit(confirmDeleteId);
+          setConfirmDeleteId(null);
+        }}
+      />
     </div>
   );
 };

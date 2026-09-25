@@ -2,10 +2,12 @@ import React, { useState, useMemo } from 'react';
 import { ArrowLeftRight, Plus, Check, X, Clock, CheckCircle, ArrowRight } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 export const Transfers: React.FC = () => {
   const { stockTransfers, branches, products, currentUser, createTransfer, completeTransfer, cancelTransfer, branchStocks } = useStore();
   const [showNewTransfer, setShowNewTransfer] = useState(false);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [view, setView] = useState<ViewMode>('grid');
   const [formData, setFormData] = useState({
@@ -169,7 +171,7 @@ export const Transfers: React.FC = () => {
                               <Check size={13} /> Complete
                             </button>
                             <button
-                              onClick={() => cancelTransfer(transfer.id)}
+                              onClick={() => setConfirmCancelId(transfer.id)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 bg-red-500 hover:bg-red-600 text-white rounded-lg text-xs font-medium"
                             >
                               <X size={13} /> Cancel
@@ -255,7 +257,7 @@ export const Transfers: React.FC = () => {
                     Mark Complete
                   </button>
                   <button
-                    onClick={() => cancelTransfer(transfer.id)}
+                    onClick={() => setConfirmCancelId(transfer.id)}
                     className="flex items-center gap-2 px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm"
                   >
                     <X size={16} />
@@ -380,6 +382,18 @@ export const Transfers: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmCancelId !== null}
+        title="Cancel Transfer?"
+        message="This transfer will be marked as cancelled and will not affect any stock. This cannot be undone."
+        confirmLabel="Cancel Transfer"
+        onCancel={() => setConfirmCancelId(null)}
+        onConfirm={() => {
+          if (confirmCancelId) cancelTransfer(confirmCancelId);
+          setConfirmCancelId(null);
+        }}
+      />
     </div>
   );
 };

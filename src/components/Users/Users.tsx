@@ -3,11 +3,13 @@ import { Plus, Edit2, UserCircle, X, Save, Shield, Eye, EyeOff } from 'lucide-re
 import { useStore } from '../../store/useStore';
 import { User } from '../../types';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 export const Users: React.FC = () => {
   const { users, branches, addUser, updateUser, deactivateUser } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [view, setView] = useState<ViewMode>('list');
@@ -175,8 +177,9 @@ export const Users: React.FC = () => {
                       <Edit2 size={16} />
                     </button>
                     <button
-                      onClick={() => deactivateUser(user.id)}
+                      onClick={() => setConfirmDeactivateId(user.id)}
                       className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                      title="Deactivate user"
                     >
                       <X size={16} />
                     </button>
@@ -245,8 +248,9 @@ export const Users: React.FC = () => {
                           <Edit2 size={16} />
                         </button>
                         <button
-                          onClick={() => deactivateUser(user.id)}
+                          onClick={() => setConfirmDeactivateId(user.id)}
                           className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                          title="Deactivate user"
                         >
                           <X size={16} />
                         </button>
@@ -379,6 +383,18 @@ export const Users: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmDeactivateId !== null}
+        title="Deactivate User?"
+        message="This user will no longer be able to log in. Their history is preserved and they can be reactivated later."
+        confirmLabel="Deactivate"
+        onCancel={() => setConfirmDeactivateId(null)}
+        onConfirm={() => {
+          if (confirmDeactivateId) deactivateUser(confirmDeactivateId);
+          setConfirmDeactivateId(null);
+        }}
+      />
     </div>
   );
 };

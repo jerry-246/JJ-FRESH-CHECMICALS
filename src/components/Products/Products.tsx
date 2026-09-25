@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import {
   Plus,
   Edit2,
-  Trash2,
+  EyeOff,
   X,
   Save,
   Upload,
@@ -16,6 +16,7 @@ import { uploadProductImage } from '../../services/api';
 import { reportError } from '../../utils/errorBus';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ProductThumb } from '../ui/ProductThumb';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 export const Products: React.FC = () => {
   const {
@@ -35,6 +36,7 @@ export const Products: React.FC = () => {
   const [view, setView] = useState<ViewMode>('list');
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
 
   const isAdmin = currentUser?.role === 'admin';
@@ -203,10 +205,11 @@ export const Products: React.FC = () => {
                     <Edit2 size={14} />
                   </button>
                   <button
-                    onClick={() => deactivateProduct(product.id)}
+                    onClick={() => setConfirmDeactivateId(product.id)}
                     className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                    title="Deactivate product"
                   >
-                    <Trash2 size={14} />
+                    <EyeOff size={14} />
                   </button>
                 </div>
               )}
@@ -396,10 +399,11 @@ export const Products: React.FC = () => {
                               <Edit2 size={16} />
                             </button>
                             <button
-                              onClick={() => deactivateProduct(product.id)}
+                              onClick={() => setConfirmDeactivateId(product.id)}
                               className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                              title="Deactivate product"
                             >
-                              <Trash2 size={16} />
+                              <EyeOff size={16} />
                             </button>
                           </div>
                         </td>
@@ -648,6 +652,18 @@ export const Products: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmDeactivateId !== null}
+        title="Deactivate Product?"
+        message="This hides the product from the POS, inventory and reports. It is not permanently deleted so its sales history is preserved."
+        confirmLabel="Deactivate"
+        onCancel={() => setConfirmDeactivateId(null)}
+        onConfirm={() => {
+          if (confirmDeactivateId) deactivateProduct(confirmDeactivateId);
+          setConfirmDeactivateId(null);
+        }}
+      />
     </div>
   );
 };

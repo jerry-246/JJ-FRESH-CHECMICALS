@@ -84,8 +84,12 @@ interface POSState {
   // Auth
   currentUser: User | null;
   isAuthenticated: boolean;
+  /** True while Supabase data is being fetched after a restored session/reload. */
+  isBootSyncing: boolean;
   login: (username: string, password: string) => Promise<boolean>;
   logout: () => void;
+  /** Reloads every entity from Supabase into the store. */
+  refreshData: () => Promise<void>;
 
   // Data
   users: User[];
@@ -212,6 +216,7 @@ export const useStore = create<POSState>()((set, get) => ({
   // Initial Auth State
   currentUser: storedAuth.currentUser,
   isAuthenticated: storedAuth.isAuthenticated,
+  isBootSyncing: storedAuth.isAuthenticated,
 
   // Initial Data
   users: seedUsers,
@@ -239,28 +244,11 @@ export const useStore = create<POSState>()((set, get) => ({
   // Auth Actions
   login: async (username: string, password: string) => {
     const user = await api.login(username, password);
-    let data: Record<string, unknown> = {};
-    try {
-      data = await api.loadAll();
-    } catch {
-      // Data refresh failed (e.g. a table is temporarily unavailable).
-      // Still sign the user in so they are not bounced back to the login page.
-      data = {};
-    }
-    set({ ...data, currentUser: user, isAuthenticated: true });
+    set({ currentUser: user, isAuthenticated: true });
     persistAuth(user, true);
-
-    // Best-effort: restore product images uploaded before persistence existed.
-    if (data.products) {
-      const loadedProducts = data.products as Product[];
-      void api.backfillProductImages(loadedProducts)
-        .then((repaired) => {
-          if (repaired.length > 0) set({ products: repaired });
-        })
-        .catch(() => {
-          // Non-fatal: storage may be unreachable; retried on next login.
-        });
-    }
+    void get().refreshData().catch(() => {
+      // Sync failures are reported by refreshData itself; login still succeeds.
+    });
 
     get().addAuditLog({
       id: `log-${Date.now()}`,
@@ -272,6 +260,21 @@ export const useStore = create<POSState>()((set, get) => ({
       createdAt: new Date().toISOString(),
     });
     return true;
+  },
+
+  refreshData: async () => {
+    try {
+      const loaded = await api.loadAll();
+      set({ ...(loaded as Record<string, unknown>), isBootSyncing: false });
+      const loadedProducts = (loaded as { products?: Product[] }).products;
+      if (loadedProducts && loadedProducts.length > 0) {
+        const repaired = await api.backfillProductImages(loadedProducts).catch(() => []);
+        if (repaired.length > 0) set({ products: repaired });
+      }
+    } catch (e) {
+      set({ isBootSyncing: false });
+      reportError(e, 'Refresh data');
+    }
   },
 
   logout: () => {
@@ -1117,3 +1120,11 @@ export const useStore = create<POSState>()((set, get) => ({
     return get().notifications.filter((n) => !n.isRead).length;
   },
 }));
+
+// When a session is restored from sessionStorage (e.g. after a page reload),
+// pull the real data from Supabase instead of showing the in-memory seed.
+if (storedAuth.isAuthenticated) {
+  void useStore.getState().refreshData().catch(() => {
+    // Non-fatal: the app still works, retried on next login/reload.
+  });
+}

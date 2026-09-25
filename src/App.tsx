@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { useStore } from './store/useStore';
 import { isSupabaseConfigured } from './services/supabase';
 import { ErrorBoundary } from './components/ErrorBoundary/ErrorBoundary';
@@ -27,7 +28,7 @@ import { QuickSalesManager } from './components/QuickSales/QuickSalesManager';
 import { CashCredits } from './components/CashCredits/CashCredits';
 
 function App() {
-  const { isAuthenticated } = useStore();
+  const { isAuthenticated, isBootSyncing } = useStore();
   const [activePage, setActivePage] = useState(() => {
     const page = new URLSearchParams(window.location.search).get('page');
     return page || 'dashboard';
@@ -39,6 +40,15 @@ function App() {
 
   if (!isAuthenticated) {
     return <Login />;
+  }
+
+  if (isBootSyncing) {
+    return (
+      <div className="h-screen flex flex-col items-center justify-center gap-3 bg-slate-50 dark:bg-slate-900">
+        <Loader2 size={28} className="animate-spin text-emerald-500" />
+        <p className="text-sm text-slate-500 dark:text-slate-400">Syncing data from server…</p>
+      </div>
+    );
   }
 
   const renderPage = () => {

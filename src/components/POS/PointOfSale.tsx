@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency, generateInvoiceNumber } from '../../data/seedData';
+import { reportError } from '../../utils/errorBus';
 import { Product, PaymentMethod, QuickSaleButton } from '../../types';
 import { printReceipt } from '../../utils/printReceipt';
 import { QuantityInput } from './QuantityInput';
@@ -349,7 +350,8 @@ export const PointOfSale: React.FC = () => {
       setSelectedCustomer('');
       setPaymentMethod('cash');
     } catch (err) {
-      setCheckoutError('Checkout failed unexpectedly. Please try again.');
+      setCheckoutError(err instanceof Error ? err.message : 'Checkout failed unexpectedly. Please try again.');
+      reportError(err, 'Checkout');
     } finally {
       setIsProcessing(false);
     }

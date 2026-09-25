@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ShoppingCart, Eye, EyeOff, AlertCircle, Moon, Sun } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { reportError } from '../../utils/errorBus';
 import { initTheme, toggleTheme, ThemeMode } from '../../utils/theme';
 
 export const Login: React.FC = () => {
@@ -20,17 +21,23 @@ export const Login: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    const cleanUsername = username.trim();
+    if (!cleanUsername || !password) {
+      setError('Please enter your username and password.');
+      return;
+    }
+
     setIsLoading(true);
 
-    await new Promise((resolve) => setTimeout(resolve, 300));
-
     try {
-      const success = await login(username, password);
+      const success = await login(cleanUsername, password);
       if (!success) {
         setError('Invalid username or password. Please check your credentials.');
       }
     } catch (err) {
       setError('Unable to sign in right now. Please check your connection and try again.');
+      reportError(err, 'Login');
     } finally {
       setIsLoading(false);
     }

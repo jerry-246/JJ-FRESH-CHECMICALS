@@ -5,6 +5,8 @@
 // Used by both the POS and the Sales History view.
 // ============================================
 
+import { reportError } from './errorBus';
+
 export interface ReceiptLineItem {
   name: string;
   quantity: number;
@@ -236,8 +238,19 @@ export function printReceipt(data: ReceiptData): void {
   doc.close();
 
   setTimeout(() => {
-    iframe.contentWindow?.focus();
-    iframe.contentWindow?.print();
-    setTimeout(() => document.body.removeChild(iframe), 1500);
+    const frame = iframe.contentWindow;
+    if (!frame) return;
+    try {
+      frame.focus();
+      frame.print();
+    } catch (e) {
+      if (e instanceof Error) {
+        reportError(e, 'Print receipt');
+      }
+    }
   }, 400);
+
+  setTimeout(() => {
+    if (document.body.contains(iframe)) document.body.removeChild(iframe);
+  }, 1500);
 }

@@ -3,6 +3,7 @@ import { Check, X, Package, Clock, CheckCircle, XCircle, Plus, Minus } from 'luc
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { StockRequest, StockAddition } from '../../types';
+import { FormError } from '../ui/FormError';
 
 export const StockApproval: React.FC = () => {
   const { 
@@ -24,6 +25,7 @@ export const StockApproval: React.FC = () => {
   const [rejectionReason, setRejectionReason] = useState('');
   const [approvedQuantities, setApprovedQuantities] = useState<Record<string, number>>({});
   const [selectedBranch, setSelectedBranch] = useState('all');
+  const [error, setError] = useState('');
 
   const pendingRequests = useMemo(() => {
     return stockRequests
@@ -58,7 +60,20 @@ export const StockApproval: React.FC = () => {
   }, [pendingRequests, branches]);
 
   const handleApprove = () => {
+    setError('');
     if (!selectedRequest || !currentUser) return;
+
+    for (const item of selectedRequest.items) {
+      const qty = approvedQuantities[item.productId] ?? item.requestedQuantity;
+      if (!Number.isFinite(qty) || qty <= 0) {
+        setError('Every approved quantity must be a positive number.');
+        return;
+      }
+      if (qty > item.requestedQuantity) {
+        setError('Approved quantity cannot exceed the requested quantity.');
+        return;
+      }
+    }
 
     approveStockRequest(selectedRequest.id, currentUser.id);
     
@@ -74,18 +89,26 @@ export const StockApproval: React.FC = () => {
 
     setShowApproveModal(false);
     setSelectedRequest(null);
+    setError('');
   };
 
   const handleReject = () => {
-    if (!selectedRequest || !currentUser || !rejectionReason) return;
+    setError('');
+    if (!selectedRequest || !currentUser) return;
+
+    const reason = rejectionReason.trim();
+    if (!reason) {
+      setError('Please provide a reason for rejecting this request.');
+      return;
+    }
     
-    rejectStockRequest(selectedRequest.id, currentUser.id, rejectionReason);
+    rejectStockRequest(selectedRequest.id, currentUser.id, reason);
     
     addNotification({
       id: `notif-${Date.now()}`,
       type: 'system',
       title: 'Stock Request Rejected',
-      message: `Stock request ${selectedRequest.requestNumber} has been rejected. Reason: ${rejectionReason}`,
+      message: `Stock request ${selectedRequest.requestNumber} has been rejected. Reason: ${reason}`,
       branchId: selectedRequest.branchId,
       isRead: false,
       createdAt: new Date().toISOString(),
@@ -94,10 +117,20 @@ export const StockApproval: React.FC = () => {
     setShowRejectModal(false);
     setSelectedRequest(null);
     setRejectionReason('');
+    setError('');
   };
 
   const handleComplete = () => {
+    setError('');
     if (!selectedRequest || !currentUser) return;
+
+    for (const item of selectedRequest.items) {
+      const qty = approvedQuantities[item.productId] ?? item.approvedQuantity ?? item.requestedQuantity;
+      if (!Number.isFinite(qty) || qty < 0) {
+        setError('Quantities must be zero or a positive number.');
+        return;
+      }
+    }
 
     // Add stock to branch
     selectedRequest.items.forEach((item) => {
@@ -142,9 +175,11 @@ export const StockApproval: React.FC = () => {
 
     setShowCompleteModal(false);
     setSelectedRequest(null);
+    setError('');
   };
 
   const openApproveModal = (request: StockRequest) => {
+    setError('');
     setSelectedRequest(request);
     const initialQuantities: Record<string, number> = {};
     request.items.forEach((item) => {
@@ -155,12 +190,14 @@ export const StockApproval: React.FC = () => {
   };
 
   const openRejectModal = (request: StockRequest) => {
+    setError('');
     setSelectedRequest(request);
     setRejectionReason('');
     setShowRejectModal(true);
   };
 
   const openCompleteModal = (request: StockRequest) => {
+    setError('');
     setSelectedRequest(request);
     const initialQuantities: Record<string, number> = {};
     request.items.forEach((item) => {
@@ -431,6 +468,7 @@ export const StockApproval: React.FC = () => {
                   </div>
                 );
               })}
+              <FormError message={error} />
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button onClick={() => setShowApproveModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
                   Cancel
@@ -472,14 +510,14 @@ export const StockApproval: React.FC = () => {
                   required
                 />
               </div>
+              <FormError message={error} />
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button onClick={() => setShowRejectModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
                   Cancel
                 </button>
                 <button
                   onClick={handleReject}
-                  disabled={!rejectionReason}
-                  className="px-4 py-2 bg-red-500 hover:bg-red-600 disabled:bg-red-300 text-white rounded-lg flex items-center gap-2"
+                  className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg flex items-center gap-2"
                 >
                   <X size={18} /> Reject Request
                 </button>
@@ -537,6 +575,7 @@ export const StockApproval: React.FC = () => {
                   This will add stock to {branches.find((b) => b.id === selectedRequest.branchId)?.name}
                 </p>
               </div>
+              <FormError message={error} />
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button onClick={() => setShowCompleteModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
                   Cancel

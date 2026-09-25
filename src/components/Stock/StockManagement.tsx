@@ -3,6 +3,7 @@ import { Search, Edit2, AlertTriangle } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { ProductThumb } from '../ui/ProductThumb';
+import { FormError } from '../ui/FormError';
 
 export const StockManagement: React.FC = () => {
   const { products, branchStocks, branches, updateBranchStock } = useStore();
@@ -16,6 +17,7 @@ export const StockManagement: React.FC = () => {
   } | null>(null);
   const [newQuantity, setNewQuantity] = useState(0);
   const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
 
   const stockData = useMemo(() => {
     return products
@@ -49,17 +51,31 @@ export const StockManagement: React.FC = () => {
     setAdjustingStock({ productId, branchId, currentStock });
     setNewQuantity(currentStock);
     setReason('');
+    setError('');
     setShowAdjustModal(true);
   };
 
   const handleAdjust = () => {
-    if (!adjustingStock || !reason) return;
+    setError('');
+
+    if (!adjustingStock) return;
+
+    if (!Number.isFinite(newQuantity) || newQuantity < 0) {
+      setError('Quantity must be zero or a positive number.');
+      return;
+    }
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) {
+      setError('Please provide a reason for this adjustment.');
+      return;
+    }
+
     updateBranchStock(
       adjustingStock.productId,
       adjustingStock.branchId,
       newQuantity,
       'adjustment',
-      reason
+      trimmedReason
     );
     setShowAdjustModal(false);
   };
@@ -227,6 +243,7 @@ export const StockManagement: React.FC = () => {
                   className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
                 />
               </div>
+              <FormError message={error} />
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button
                   onClick={() => setShowAdjustModal(false)}
@@ -236,8 +253,7 @@ export const StockManagement: React.FC = () => {
                 </button>
                 <button
                   onClick={handleAdjust}
-                  disabled={!reason}
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-300 text-white rounded-lg"
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg"
                 >
                   Save Adjustment
                 </button>

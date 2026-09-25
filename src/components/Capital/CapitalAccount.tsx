@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Wallet, TrendingUp, DollarSign, Package, Edit2, X, Save } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
+import { FormError } from '../ui/FormError';
 
 export const CapitalAccount: React.FC = () => {
   const { 
@@ -27,6 +28,7 @@ export const CapitalAccount: React.FC = () => {
   const [accountForm, setAccountForm] = useState({
     openingBalance: 0,
   });
+  const [error, setError] = useState('');
 
   const isAdmin = currentUser?.role === 'admin';
 
@@ -125,6 +127,21 @@ export const CapitalAccount: React.FC = () => {
   };
 
   const handleCapitalSubmit = () => {
+    setError('');
+
+    if (!selectedBranch) {
+      setError('Please select a branch first.');
+      return;
+    }
+    if (!Number.isFinite(capitalForm.initialCapital) || !Number.isFinite(capitalForm.additionalCapital)) {
+      setError('Capital amounts must be valid numbers.');
+      return;
+    }
+    if (capitalForm.initialCapital < 0 || capitalForm.additionalCapital < 0) {
+      setError('Capital amounts cannot be negative.');
+      return;
+    }
+
     updateCapital(selectedBranch, {
       initialCapital: capitalForm.initialCapital,
       additionalCapital: capitalForm.additionalCapital,
@@ -136,6 +153,17 @@ export const CapitalAccount: React.FC = () => {
   };
 
   const handleAccountSubmit = () => {
+    setError('');
+
+    if (!selectedBranch) {
+      setError('Please select a branch first.');
+      return;
+    }
+    if (!Number.isFinite(accountForm.openingBalance)) {
+      setError('Opening balance must be a valid number.');
+      return;
+    }
+
     updateAccountBalance(selectedBranch, {
       openingBalance: accountForm.openingBalance,
     });
@@ -333,6 +361,7 @@ export const CapitalAccount: React.FC = () => {
                   {formatCurrency(capitalForm.initialCapital + capitalForm.additionalCapital)}
                 </p>
               </div>
+              <FormError message={error} />
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button onClick={() => setShowCapitalModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
                   Cancel
@@ -372,6 +401,7 @@ export const CapitalAccount: React.FC = () => {
                   className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
                 />
               </div>
+              <FormError message={error} />
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button onClick={() => setShowAccountModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
                   Cancel

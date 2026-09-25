@@ -3,6 +3,8 @@ export interface ErrorEntry {
   message: string;
   source: string;
   timestamp: number;
+  /** 'error' | 'success' | 'info' — controls the toast styling. */
+  severity: 'error' | 'success' | 'info';
 }
 
 type ErrorListener = (entry: ErrorEntry) => void;
@@ -21,16 +23,24 @@ function normalizeMessage(error: unknown): string {
   return 'An unexpected error occurred.';
 }
 
-/** Report an error so subscribed UI (toasts/boundary) can surface it. */
-export function reportError(error: unknown, source = 'App'): void {
-  const message = normalizeMessage(error);
+function emit(message: string, source: string, severity: ErrorEntry['severity']): void {
   const now = Date.now();
   if (recentMessages[message] && now - recentMessages[message] < DEDUPE_MS) {
     return;
   }
   recentMessages[message] = now;
-  const entry: ErrorEntry = { id: ++nextId, message, source, timestamp: now };
+  const entry: ErrorEntry = { id: ++nextId, message, source, timestamp: now, severity };
   listeners.forEach((listener) => listener(entry));
+}
+
+/** Report an error so subscribed UI (toasts/boundary) can surface it. */
+export function reportError(error: unknown, source = 'App'): void {
+  emit(normalizeMessage(error), source, 'error');
+}
+
+/** Surface a non-error notice (e.g. "Saved", "Please allow popups"). */
+export function notify(message: string, source = 'App'): void {
+  emit(message, source, 'info');
 }
 
 export function subscribeErrors(listener: ErrorListener): () => void {

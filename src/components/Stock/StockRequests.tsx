@@ -3,6 +3,7 @@ import { Plus, X, Package, CheckCircle, XCircle, Clock, Send } from 'lucide-reac
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { StockRequest, StockRequestItem } from '../../types';
+import { FormError } from '../ui/FormError';
 
 const stockTypes = [
   'Chemical', 'Bottles', 'Tins', 'Kaveras', 'Drinks', 'Others', 'General'
@@ -11,6 +12,7 @@ const stockTypes = [
 export const StockRequests: React.FC = () => {
   const { stockRequests, products, branches, currentUser, createStockRequest } = useStore();
   const [showModal, setShowModal] = useState(false);
+  const [error, setError] = useState('');
   const [formData, setFormData] = useState({
     notes: '',
     stockType: 'General',
@@ -70,8 +72,22 @@ export const StockRequests: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
+
     const validItems = requestItems.filter((item) => item.productId && item.requestedQuantity > 0);
-    if (validItems.length === 0) return;
+    if (validItems.length === 0) {
+      setError('Add at least one product with a quantity greater than zero.');
+      return;
+    }
+    const duplicateProducts = new Set(validItems.map((i) => i.productId)).size !== validItems.length;
+    if (duplicateProducts) {
+      setError('Each product can only be requested once. Combine quantities or remove the duplicate.');
+      return;
+    }
+    if (!Number.isFinite(totalCost) || totalCost < 0) {
+      setError('Please check the quantities and costs of your requested items.');
+      return;
+    }
 
     const requestNumber = `REQ-${String(stockRequests.length + 1).padStart(5, '0')}`;
     
@@ -83,7 +99,7 @@ export const StockRequests: React.FC = () => {
       items: validItems,
       totalCost,
       status: 'pending',
-      notes: formData.notes,
+      notes: formData.notes.trim(),
       stockType: formData.stockType,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -345,6 +361,7 @@ export const StockRequests: React.FC = () => {
                 </p>
               </div>
 
+              <FormError message={error} />
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
                   Cancel

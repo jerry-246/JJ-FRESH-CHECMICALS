@@ -4,12 +4,14 @@ import { useStore } from '../../store/useStore';
 import { User } from '../../types';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { FormError } from '../ui/FormError';
 
 export const Users: React.FC = () => {
   const { users, branches, addUser, updateUser, deactivateUser } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
+  const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [view, setView] = useState<ViewMode>('list');
@@ -34,6 +36,7 @@ export const Users: React.FC = () => {
   }, [users, searchTerm]);
 
   const openModal = (user?: User) => {
+    setError('');
     if (user) {
       setEditingUser(user);
       setFormData({
@@ -62,12 +65,51 @@ export const Users: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
+
+    const username = formData.username.trim();
+    const email = formData.email.trim();
+    const firstName = formData.firstName.trim();
+    const lastName = formData.lastName.trim();
+
+    if (!firstName || !lastName) {
+      setError('First and last name are required.');
+      return;
+    }
+    if (!username) {
+      setError('Username is required.');
+      return;
+    }
+    const usernameTaken = users.some(
+      (u) => u.id !== editingUser?.id && u.username.toLowerCase() === username.toLowerCase()
+    );
+    if (usernameTaken) {
+      setError(`Username "${username}" is already in use.`);
+      return;
+    }
+    if (email && users.some((u) => u.id !== editingUser?.id && u.email.toLowerCase() === email.toLowerCase())) {
+      setError('That email address is already in use by another user.');
+      return;
+    }
+    if (formData.password && formData.password.length < 4) {
+      setError('Password must be at least 4 characters long.');
+      return;
+    }
+    if (!editingUser && !formData.password) {
+      setError('Password is required for new users.');
+      return;
+    }
+    if (formData.role !== 'admin' && !formData.branchId) {
+      setError('Please select a branch for this user.');
+      return;
+    }
+
     if (editingUser) {
       const updates: Partial<User> = {
-        username: formData.username,
-        email: formData.email,
-        firstName: formData.firstName,
-        lastName: formData.lastName,
+        username,
+        email,
+        firstName,
+        lastName,
         role: formData.role,
         branchId: formData.role === 'admin' ? null : formData.branchId,
       };
@@ -78,11 +120,11 @@ export const Users: React.FC = () => {
     } else {
       addUser({
         id: `user-${Date.now()}`,
-        username: formData.username,
-        email: formData.email,
+        username,
+        email,
         password: formData.password,
-        firstName: formData.firstName,
-        lastName: formData.lastName,
+        firstName,
+        lastName,
         role: formData.role,
         branchId: formData.role === 'admin' ? null : formData.branchId,
         isActive: true,
@@ -370,6 +412,7 @@ export const Users: React.FC = () => {
                   </select>
                 </div>
               )}
+              <FormError message={error} />
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
                   Cancel

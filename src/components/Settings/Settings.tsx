@@ -3,16 +3,34 @@ import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, Rot
 import { useStore } from '../../store/useStore';
 import { uploadProductImage } from '../../services/api';
 import { reportError } from '../../utils/errorBus';
+import { FormError } from '../ui/FormError';
 
 export const Settings: React.FC = () => {
   const { settings, updateSettings } = useStore();
   const [formData, setFormData] = useState(settings);
   const [saved, setSaved] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [error, setError] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    updateSettings(formData);
+    setError('');
+
+    const businessName = formData.businessName.trim();
+    if (!businessName) {
+      setError('Business name is required.');
+      return;
+    }
+    if (!Number.isFinite(formData.taxRate) || formData.taxRate < 0 || formData.taxRate > 100) {
+      setError('Tax rate must be between 0 and 100%.');
+      return;
+    }
+    if (!Number.isFinite(formData.lowStockThreshold) || formData.lowStockThreshold < 0) {
+      setError('Low stock threshold cannot be negative.');
+      return;
+    }
+
+    updateSettings({ ...formData, businessName });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };
@@ -104,6 +122,15 @@ export const Settings: React.FC = () => {
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
+                    if (!file.type.startsWith('image/')) {
+                      setError('Please select an image file (PNG, JPG, etc).');
+                      return;
+                    }
+                    if (file.size > 5 * 1024 * 1024) {
+                      setError('Logo must be smaller than 5 MB.');
+                      return;
+                    }
+                    setError('');
                     try {
                       const url = await uploadProductImage(file, 'logo');
                       const updated = { ...formData, logoUrl: url };
@@ -192,7 +219,8 @@ export const Settings: React.FC = () => {
         </div>
 
         {/* Save Button */}
-        <div className="flex justify-end">
+        <div className="flex justify-end flex-col items-end gap-3">
+          <FormError message={error} />
           <button
             type="submit"
             className={`px-6 py-2.5 rounded-lg flex items-center gap-2 font-medium transition-colors ${

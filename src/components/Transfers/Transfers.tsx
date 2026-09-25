@@ -3,6 +3,7 @@ import { ArrowLeftRight, Plus, Check, X, Clock, CheckCircle, ArrowRight } from '
 import { useStore } from '../../store/useStore';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { FormError } from '../ui/FormError';
 
 export const Transfers: React.FC = () => {
   const { stockTransfers, branches, products, currentUser, createTransfer, completeTransfer, cancelTransfer, branchStocks } = useStore();
@@ -10,6 +11,7 @@ export const Transfers: React.FC = () => {
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [view, setView] = useState<ViewMode>('grid');
+  const [error, setError] = useState('');
   const [formData, setFormData] = useState({
     fromBranchId: 'branch-1',
     toBranchId: 'branch-2',
@@ -39,8 +41,38 @@ export const Transfers: React.FC = () => {
   };
 
   const handleCreateTransfer = () => {
+    setError('');
+
+    if (!formData.fromBranchId || !formData.toBranchId) {
+      setError('Please select both the source and destination branches.');
+      return;
+    }
+    if (formData.fromBranchId === formData.toBranchId) {
+      setError('Source and destination branches cannot be the same.');
+      return;
+    }
+
     const validItems = transferItems.filter((item) => item.productId && item.quantity > 0);
-    if (validItems.length === 0) return;
+    if (validItems.length === 0) {
+      setError('Add at least one item with a quantity greater than zero.');
+      return;
+    }
+
+    const duplicateProducts = new Set(validItems.map((i) => i.productId)).size !== validItems.length;
+    if (duplicateProducts) {
+      setError('Each product can only appear once in a transfer. Combine quantities or remove the duplicate.');
+      return;
+    }
+
+    const insufficient = validItems.find(
+      (item) => item.quantity > getStock(item.productId, formData.fromBranchId)
+    );
+    if (insufficient) {
+      const productName = products.find((p) => p.id === insufficient.productId)?.name || 'Item';
+      const available = getStock(insufficient.productId, formData.fromBranchId);
+      setError(`Insufficient stock for "${productName}" — only ${available} available at the source branch.`);
+      return;
+    }
 
     createTransfer({
       id: `transfer-${Date.now()}`,
@@ -48,7 +80,7 @@ export const Transfers: React.FC = () => {
       toBranchId: formData.toBranchId,
       items: validItems,
       status: 'pending',
-      notes: formData.notes,
+      notes: formData.notes.trim(),
       createdBy: currentUser?.id || '',
       createdAt: new Date().toISOString(),
     });
@@ -370,6 +402,7 @@ export const Transfers: React.FC = () => {
                 />
               </div>
 
+              <FormError message={error} />
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button onClick={() => setShowNewTransfer(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
                   Cancel

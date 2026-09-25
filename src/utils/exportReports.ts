@@ -3,6 +3,8 @@
 // Native browser-based exports - no external libraries needed
 // ============================================
 
+import { notify, reportError } from './errorBus';
+
 export interface ReportColumn {
   header: string;
   key: string;
@@ -70,19 +72,24 @@ export function exportToExcel(report: ReportData): void {
   }
   
   const csv = lines.join('\n');
-  
-  // Add UTF-8 BOM for proper Excel encoding
-  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  
-  const link = document.createElement('a');
-  const filename = `${report.title.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.csv`;
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+
+  try {
+    // Add UTF-8 BOM for proper Excel encoding
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement('a');
+    const filename = `${report.title.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.csv`;
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    notify('Report exported successfully', 'Export Excel');
+  } catch (e) {
+    reportError(e, 'Export Excel');
+  }
 }
 
 // ============================================
@@ -327,10 +334,14 @@ export function exportToPDF(report: ReportData): void {
   // Open in a new window for printing/saving as PDF
   const printWindow = window.open('', '_blank', 'width=900,height=700');
   if (printWindow) {
-    printWindow.document.write(html);
-    printWindow.document.close();
+    try {
+      printWindow.document.write(html);
+      printWindow.document.close();
+    } catch (e) {
+      reportError(e, 'Export PDF');
+    }
   } else {
-    alert('Please allow popups to download the PDF report');
+    notify('Please allow popups to download the PDF report', 'Export PDF');
   }
 }
 

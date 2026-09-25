@@ -303,6 +303,7 @@ export async function bootstrap() {
 
 
   } catch (e) {
+    reportError(e, 'Bootstrap');
   }
 }
 
@@ -417,6 +418,7 @@ export const api = {
       const { data, error } = await supabase.from('system_settings').select('*').eq('id', 'settings-1').maybeSingle();
       if (!error && data) return settingsFromDb(data);
     } catch (e) {
+      reportError(e, 'Load settings');
     }
     return seed.defaultSettings;
   },

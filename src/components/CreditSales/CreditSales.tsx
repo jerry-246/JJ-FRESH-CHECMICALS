@@ -3,6 +3,7 @@ import { CreditCard, Check, X, DollarSign, AlertCircle, Clock } from 'lucide-rea
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
+import { FormError } from '../ui/FormError';
 
 export const CreditSales: React.FC = () => {
   const { creditSales, branches, customers, currentUser, updateCreditSalePayment } = useStore();
@@ -11,6 +12,7 @@ export const CreditSales: React.FC = () => {
   const [paymentAmount, setPaymentAmount] = useState(0);
   const [searchTerm, setSearchTerm] = useState('');
   const [view, setView] = useState<ViewMode>('list');
+  const [error, setError] = useState('');
 
   const isAdmin = currentUser?.role === 'admin';
 
@@ -42,13 +44,26 @@ export const CreditSales: React.FC = () => {
   }, [filteredCreditSales]);
 
   const openPaymentModal = (credit: any) => {
+    setError('');
     setSelectedCredit(credit);
     setPaymentAmount(0);
     setShowPaymentModal(true);
   };
 
   const handlePayment = () => {
-    if (!selectedCredit || paymentAmount <= 0) return;
+    setError('');
+
+    if (!selectedCredit) return;
+    if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+      setError('Payment amount must be greater than zero.');
+      return;
+    }
+    const remaining = selectedCredit.balance ?? 0;
+    if (paymentAmount > remaining) {
+      setError(`Payment cannot exceed the outstanding balance of ${formatCurrency(remaining)}.`);
+      return;
+    }
+
     updateCreditSalePayment(selectedCredit.id, paymentAmount);
     setShowPaymentModal(false);
   };
@@ -293,14 +308,14 @@ export const CreditSales: React.FC = () => {
               >
                 Pay Full Amount
               </button>
+              <FormError message={error} />
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button onClick={() => setShowPaymentModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
                   Cancel
                 </button>
                 <button
                   onClick={handlePayment}
-                  disabled={paymentAmount <= 0 || paymentAmount > selectedCredit.balance}
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-300 text-white rounded-lg flex items-center gap-2"
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg flex items-center gap-2"
                 >
                   <Check size={18} />
                   Record Payment

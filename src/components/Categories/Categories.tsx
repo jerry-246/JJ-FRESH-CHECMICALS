@@ -5,6 +5,7 @@ import { Category } from '../../types';
 import { formatCurrency } from '../../data/seedData';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ProductThumb } from '../ui/ProductThumb';
+import { FormError } from '../ui/FormError';
 
 export const Categories: React.FC = () => {
   const { categories, products, branchStocks, currentUser, addCategory, updateCategory } = useStore();
@@ -15,6 +16,7 @@ export const Categories: React.FC = () => {
   const [formData, setFormData] = useState({ name: '', description: '' });
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
   const [productSearch, setProductSearch] = useState('');
+  const [error, setError] = useState('');
 
   const isAdmin = currentUser?.role === 'admin';
 
@@ -62,6 +64,7 @@ export const Categories: React.FC = () => {
   }, [categories, searchTerm]);
 
   const openModal = (category?: Category) => {
+    setError('');
     if (category) {
       setEditingCategory(category);
       setFormData({ name: category.name, description: category.description });
@@ -74,11 +77,27 @@ export const Categories: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
+
+    const name = formData.name.trim();
+    if (!name) {
+      setError('Category name is required.');
+      return;
+    }
+    const duplicate = categories.some(
+      (c) => c.id !== editingCategory?.id && c.name.toLowerCase() === name.toLowerCase()
+    );
+    if (duplicate) {
+      setError(`A category named "${name}" already exists.`);
+      return;
+    }
+
+    const payload = { name, description: formData.description.trim() };
     if (editingCategory) {
-      updateCategory(editingCategory.id, formData);
+      updateCategory(editingCategory.id, payload);
     } else {
       addCategory({
-        ...formData,
+        ...payload,
         id: `cat-${Date.now()}`,
         isActive: true,
       });
@@ -326,6 +345,7 @@ export const Categories: React.FC = () => {
                   className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none resize-none"
                 />
               </div>
+              <FormError message={error} />
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                 <button
                   type="button"

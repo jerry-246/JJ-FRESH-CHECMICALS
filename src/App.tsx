@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useStore } from './store/useStore';
 import { isSupabaseConfigured } from './services/supabase';
+import { ErrorBoundary } from './components/ErrorBoundary/ErrorBoundary';
 import { Login } from './components/Login/Login';
 import { Layout } from './components/Layout/Layout';
 import { Dashboard } from './components/Dashboard/Dashboard';
@@ -91,7 +92,9 @@ function App() {
 
   return (
     <Layout activePage={activePage} onPageChange={setActivePage}>
-      {renderPage()}
+      <ErrorBoundary key={activePage} label={activePage === 'dashboard' ? 'Dashboard' : activePage}>
+        {renderPage()}
+      </ErrorBoundary>
     </Layout>
   );
 }

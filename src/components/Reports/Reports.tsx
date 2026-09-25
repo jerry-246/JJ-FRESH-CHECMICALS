@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { FileSpreadsheet, FileText, Download, RefreshCw } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { api } from '../../services/api';
+import { reportError } from '../../utils/errorBus';
 import { formatCurrency } from '../../data/seedData';
 import { exportToExcel, exportToPDF, formatCurrencyExport, ReportData } from '../../utils/exportReports';
 
@@ -42,6 +43,7 @@ export const Reports: React.FC = () => {
         stockRequests: data.stockRequests, stockAdditions: data.stockAdditions,
       });
     } catch (e) {
+      reportError(e, 'Data refresh');
     }
   };
 

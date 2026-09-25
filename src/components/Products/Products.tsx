@@ -13,6 +13,7 @@ import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { Product } from '../../types';
 import { uploadProductImage } from '../../services/api';
+import { reportError } from '../../utils/errorBus';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ProductThumb } from '../ui/ProductThumb';
 
@@ -121,7 +122,7 @@ export const Products: React.FC = () => {
       const url = await uploadProductImage(file, editingProduct?.id || `prod-${Date.now()}`);
       setFormData((prev) => ({ ...prev, imageUrl: url }));
     } catch (err) {
-      // Image upload failed; leave existing image untouched
+      reportError(err, 'Image upload');
     } finally {
       setIsUploadingImage(false);
     }

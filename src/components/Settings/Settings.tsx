@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Settings as SettingsIcon, Save, Building2, FileText, AlertTriangle, RotateCcw, Image as ImageIcon } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { uploadProductImage } from '../../services/api';
+import { reportError } from '../../utils/errorBus';
 
 export const Settings: React.FC = () => {
   const { settings, updateSettings } = useStore();
@@ -111,6 +112,7 @@ export const Settings: React.FC = () => {
                       setSaved(true);
                       setTimeout(() => setSaved(false), 2000);
                     } catch (err) {
+                      reportError(err, 'Logo upload');
                     }
                   }}
                   className="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"

@@ -1,22 +1,56 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Edit2, FolderTree, X, Save } from 'lucide-react';
+import { Plus, Edit2, FolderTree, ArrowLeft, X, Save } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { Category } from '../../types';
+import { formatCurrency } from '../../data/seedData';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
+import { ProductThumb } from '../ui/ProductThumb';
 
 export const Categories: React.FC = () => {
-  const { categories, products, currentUser, addCategory, updateCategory } = useStore();
+  const { categories, products, branchStocks, currentUser, addCategory, updateCategory } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [view, setView] = useState<ViewMode>('grid');
   const [formData, setFormData] = useState({ name: '', description: '' });
+  const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
+  const [productSearch, setProductSearch] = useState('');
 
   const isAdmin = currentUser?.role === 'admin';
 
   const getProductCount = (categoryId: string) => {
     return products.filter((p) => p.categoryId === categoryId).length;
   };
+
+  const getStockForBranch = (productId: string) => {
+    if (currentUser?.branchId) {
+      const stock = branchStocks.find(
+        (bs) => bs.productId === productId && bs.branchId === currentUser.branchId
+      );
+      return stock?.quantity || 0;
+    }
+    return branchStocks
+      .filter((bs) => bs.productId === productId)
+      .reduce((sum, bs) => sum + bs.quantity, 0);
+  };
+
+  const openCategory = (category: Category) => {
+    setSelectedCategory(category);
+    setProductSearch('');
+  };
+
+  const categoryProducts = useMemo(() => {
+    if (!selectedCategory) return [];
+    const term = productSearch.toLowerCase().trim();
+    return products.filter(
+      (p) =>
+        p.categoryId === selectedCategory.id &&
+        (!term ||
+          p.name.toLowerCase().includes(term) ||
+          p.sku.toLowerCase().includes(term) ||
+          p.barcode.includes(term))
+    );
+  }, [products, selectedCategory, productSearch]);
 
   const filteredCategories = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
@@ -82,7 +116,94 @@ export const Categories: React.FC = () => {
         </div>
       </div>
 
-      {view === 'list' && (
+      {selectedCategory && (
+        <div className="space-y-4">
+          <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+            <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+              <button
+                onClick={() => setSelectedCategory(null)}
+                className="flex items-center gap-2 px-3 py-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-sm font-medium rounded-lg transition-colors self-start"
+              >
+                <ArrowLeft size={16} />
+                All Categories
+              </button>
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg flex items-center justify-center shrink-0">
+                  <FolderTree size={24} className="text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-slate-800 dark:text-white">
+                    {selectedCategory.name}
+                  </h2>
+                  <p className="text-sm text-slate-500">
+                    {selectedCategory.description || `${categoryProducts.length} products`}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="mt-3">
+              <SearchBox
+                value={productSearch}
+                onChange={setProductSearch}
+                placeholder="Search products in this category..."
+              />
+            </div>
+          </div>
+
+          {categoryProducts.length === 0 ? (
+            <div className="bg-white dark:bg-slate-800 rounded-xl p-8 text-center text-slate-500 border border-slate-200 dark:border-slate-700">
+              {productSearch ? 'No products match your search.' : 'No products in this category yet.'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-4">
+              {categoryProducts.map((product) => {
+                const stock = getStockForBranch(product.id);
+                const stockStatus =
+                  stock === 0
+                    ? 'out'
+                    : stock <= product.minimumStock
+                    ? 'low'
+                    : 'ok';
+                return (
+                  <div
+                    key={product.id}
+                    className="bg-white dark:bg-slate-800 rounded-xl p-3 md:p-4 shadow-sm border border-slate-200 dark:border-slate-700 hover:shadow-md transition-shadow"
+                  >
+                    <ProductThumb
+                      src={product.imageUrl}
+                      alt={product.name}
+                      className="w-full aspect-square rounded-lg"
+                      iconClassName="w-8 h-8"
+                    />
+                    <p className="mt-3 font-medium text-sm text-slate-800 dark:text-white truncate">
+                      {product.name}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5 truncate">{product.sku}</p>
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400 text-sm">
+                        {formatCurrency(product.sellingPrice)}
+                      </span>
+                      <span
+                        className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ${
+                          stockStatus === 'out'
+                            ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                            : stockStatus === 'low'
+                            ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
+                            : 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                        }`}
+                      >
+                        {stock} in stock
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {view === 'list' && !selectedCategory && (
         <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 dark:bg-slate-700/50">
@@ -97,7 +218,11 @@ export const Categories: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
               {filteredCategories.map((category) => (
-                <tr key={category.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
+                <tr
+                  key={category.id}
+                  onClick={() => openCategory(category)}
+                  className="hover:bg-slate-50 dark:hover:bg-slate-700/30 cursor-pointer"
+                >
                   <td className="px-4 py-4">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg flex items-center justify-center shrink-0">
@@ -113,7 +238,7 @@ export const Categories: React.FC = () => {
                   {isAdmin && (
                     <td className="px-4 py-4 text-right">
                       <button
-                        onClick={() => openModal(category)}
+                        onClick={(e) => { e.stopPropagation(); openModal(category); }}
                         className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
                       >
                         <Edit2 size={16} />
@@ -127,12 +252,13 @@ export const Categories: React.FC = () => {
         </div>
       )}
 
-      {view === 'grid' && (
+      {view === 'grid' && !selectedCategory && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredCategories.map((category) => (
           <div
             key={category.id}
-            className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-200 dark:border-slate-700 hover:shadow-md transition-shadow"
+            onClick={() => openCategory(category)}
+            className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-slate-200 dark:border-slate-700 hover:shadow-md transition-shadow cursor-pointer"
           >
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
@@ -147,7 +273,7 @@ export const Categories: React.FC = () => {
               {isAdmin && (
                 <div className="flex items-center gap-1">
                   <button
-                    onClick={() => openModal(category)}
+                    onClick={(e) => { e.stopPropagation(); openModal(category); }}
                     className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
                   >
                     <Edit2 size={16} />

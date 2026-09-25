@@ -322,14 +322,24 @@ export const useStore = create<POSState>()((set, get) => ({
     const user = get().users.find((u) => u.id === id);
     if (!user) return;
     const updated = { ...user, ...updates };
+    const revertPatch: Partial<User> = {};
+    (Object.keys(updates) as (keyof User)[]).forEach((k) => {
+      (revertPatch as Record<string, unknown>)[k] = (user as unknown as Record<string, unknown>)[k];
+    });
     set((state) => ({
       users: state.users.map((u) => (u.id === id ? updated : u)),
+      currentUser: id === state.currentUser?.id
+        ? { ...state.currentUser, ...updates }
+        : state.currentUser,
     }));
     notifySuccess(`${updated.firstName} ${updated.lastName}'s account updated.`, 'Users');
     void api.updateUserProfile(id, updates).catch((err) => {
       reportError(err, 'Save user');
       set((state) => ({
         users: state.users.map((u) => (u.id === id && u === updated ? user : u)),
+        currentUser: id === state.currentUser?.id
+          ? { ...state.currentUser, ...revertPatch }
+          : state.currentUser,
       }));
     });
   },
@@ -340,12 +350,18 @@ export const useStore = create<POSState>()((set, get) => ({
     const updated = { ...user, isActive: false };
     set((state) => ({
       users: state.users.map((u) => (u.id === id ? updated : u)),
+      currentUser: id === state.currentUser?.id
+        ? { ...state.currentUser, isActive: false }
+        : state.currentUser,
     }));
     notifySuccess(`${user.firstName} ${user.lastName} deactivated.`, 'Users');
     void api.updateUserProfile(id, { isActive: false }).catch((err) => {
       reportError(err, 'Save user');
       set((state) => ({
         users: state.users.map((u) => (u.id === id && u === updated ? user : u)),
+        currentUser: id === state.currentUser?.id
+          ? { ...state.currentUser, isActive: true }
+          : state.currentUser,
       }));
     });
   },

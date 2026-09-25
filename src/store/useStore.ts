@@ -248,6 +248,19 @@ export const useStore = create<POSState>()((set, get) => ({
     }
     set({ ...data, currentUser: user, isAuthenticated: true });
     persistAuth(user, true);
+
+    // Best-effort: restore product images uploaded before persistence existed.
+    if (data.products) {
+      const loadedProducts = data.products as Product[];
+      void api.backfillProductImages(loadedProducts)
+        .then((repaired) => {
+          if (repaired.length > 0) set({ products: repaired });
+        })
+        .catch(() => {
+          // Non-fatal: storage may be unreachable; retried on next login.
+        });
+    }
+
     get().addAuditLog({
       id: `log-${Date.now()}`,
       action: 'login',

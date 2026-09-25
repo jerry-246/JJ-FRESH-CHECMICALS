@@ -114,6 +114,40 @@ export const uploadProductImage = async (file: File, key: string): Promise<strin
   return data.publicUrl;
 };
 
+/**
+ * Backfills product image URLs from files that already exist in the
+ * `product-images` bucket for rows whose image_url is empty (e.g. products
+ * created before persistence was wired up). Returns the repaired products.
+ */
+export const backfillProductImages = async (products: Product[]): Promise<Product[]> => {
+  if (!isSupabaseConfigured) return [];
+  const missing = products.filter((p) => !p.imageUrl);
+  if (missing.length === 0) return [];
+
+  const { data, error } = await supabase.storage
+    .from('product-images')
+    .list('products', { limit: 1000 });
+  if (error || !data || data.length === 0) return [];
+
+  const baseUrl = `${String(import.meta.env.VITE_SUPABASE_URL).replace(/\/+$/, '')}/storage/v1/object/public/product-images/`;
+  const repaired: Product[] = [];
+
+  for (const product of missing) {
+    const match = data.find((file) => file.name.startsWith(`${product.id}-`));
+    if (!match) continue;
+    const url = `${baseUrl}products/${match.name}`;
+    const { error: updateError } = await supabase
+      .from('products')
+      .update({ image_url: url })
+      .eq('id', product.id);
+    if (!updateError) {
+      repaired.push({ ...product, imageUrl: url });
+    }
+  }
+
+  return repaired;
+};
+
 // ---------- Mappers: app <-> db (snake_case) ----------
 
 const userToDb = (u: User, passwordHash?: string) => {
@@ -264,6 +298,8 @@ const fetchAll = async <T>(table: string, mapper: (row: any) => T): Promise<T[]>
 };
 
 export const api = {
+  backfillProductImages,
+
   async login(username: string, password: string): Promise<User> {
     guardConfigured();
     await bootstrap();

@@ -126,6 +126,8 @@ export const Users: React.FC = () => {
       return;
     }
 
+    const branchId = formData.role === 'admin' ? (formData.branchId || null) : formData.branchId;
+
     if (editingUser) {
       const updates: Partial<User> = {
         username,
@@ -133,7 +135,7 @@ export const Users: React.FC = () => {
         firstName,
         lastName,
         role: formData.role,
-        branchId: formData.role === 'admin' ? null : formData.branchId,
+        branchId,
         securityQuestion: formData.securityQuestion,
       };
       if (formData.password) {
@@ -152,7 +154,7 @@ export const Users: React.FC = () => {
         firstName,
         lastName,
         role: formData.role,
-        branchId: formData.role === 'admin' ? null : formData.branchId,
+        branchId,
         isActive: true,
         createdAt: new Date().toISOString(),
         securityQuestion: formData.securityQuestion,
@@ -424,22 +426,24 @@ export const Users: React.FC = () => {
                   <option value="cashier">Sales Representative</option>
                 </select>
               </div>
-              {formData.role === 'cashier' && (
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Branch *</label>
-                  <select
-                    required
-                    value={formData.branchId}
-                    onChange={(e) => setFormData({ ...formData, branchId: e.target.value })}
-                    className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
-                  >
-                    <option value="">Select Branch</option>
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>{b.name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Branch {formData.role === 'admin' ? '(optional)' : '*'}
+                </label>
+                <select
+                  value={formData.branchId}
+                  onChange={(e) => setFormData({ ...formData, branchId: e.target.value })}
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+                >
+                  <option value="">{formData.role === 'admin' ? 'No Branch (All Branches)' : 'Select Branch'}</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>{b.name}</option>
+                  ))}
+                </select>
+                {formData.role === 'admin' && (
+                  <p className="text-xs text-slate-400 mt-1">Admins without a branch manage all branches.</p>
+                )}
+              </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Security Question *</label>
                 <select

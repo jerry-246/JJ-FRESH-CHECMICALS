@@ -25,7 +25,6 @@ import type {
 } from '../types';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { reportError } from '../utils/errorBus';
-import * as seed from '../data/seedData';
 
 declare global {
   interface ImportMeta {
@@ -207,8 +206,13 @@ const customerFromDb = (c: any): Customer => ({ id: String(c.id), name: c.name, 
 const productToDb = (p: Product) => ({ id: p.id, name: p.name, sku: p.sku, barcode: p.barcode, category_id: p.categoryId, supplier_id: p.supplierId || null, description: p.description, buying_price: p.buyingPrice, selling_price: p.sellingPrice, vat_percent: p.vatPercent, minimum_stock: p.minimumStock, expiry_date: p.expiryDate || null, image_url: p.imageUrl || null, is_active: p.isActive, created_at: p.createdAt });
 const productFromDb = (p: any): Product => ({ id: String(p.id), name: p.name, sku: p.sku, barcode: p.barcode || '', categoryId: String(p.category_id), supplierId: p.supplier_id ? String(p.supplier_id) : '', description: p.description || '', buyingPrice: Number(p.buying_price), sellingPrice: Number(p.selling_price), vatPercent: Number(p.vat_percent || 0), minimumStock: Number(p.minimum_stock || 0), expiryDate: p.expiry_date || undefined, imageUrl: p.image_url || undefined, isActive: p.is_active, createdAt: p.created_at });
 
-const stockToDb = (s: BranchStock) => ({ id: s.id, product_id: s.productId, branch_id: s.branchId, quantity: s.quantity, last_updated: s.lastUpdated });
-const stockFromDb = (s: any): BranchStock => ({ id: String(s.id), productId: String(s.product_id), branchId: String(s.branch_id), quantity: Number(s.quantity), lastUpdated: s.last_updated });
+const stockToDb = (s: BranchStock) => {
+  const row: Record<string, unknown> = { id: s.id, product_id: s.productId, branch_id: s.branchId, quantity: s.quantity, last_updated: s.lastUpdated };
+  if (s.sellingPrice != null) row.selling_price = s.sellingPrice;
+  if (s.buyingPrice != null) row.buying_price = s.buyingPrice;
+  return row;
+};
+const stockFromDb = (s: any): BranchStock => ({ id: String(s.id), productId: String(s.product_id), branchId: String(s.branch_id), quantity: Number(s.quantity), lastUpdated: s.last_updated, sellingPrice: s.selling_price != null ? Number(s.selling_price) : undefined, buyingPrice: s.buying_price != null ? Number(s.buying_price) : undefined });
 
 const movementToDb = (m: StockMovement) => ({ id: m.id, product_id: m.productId, branch_id: m.branchId, movement_type: m.movementType, quantity: m.quantity, previous_stock: m.previousStock, new_stock: m.newStock, reason: m.reason, user_id: m.userId, reference_id: m.referenceId || null, created_at: m.createdAt });
 const movementFromDb = (m: any): StockMovement => ({ id: String(m.id), productId: String(m.product_id), branchId: String(m.branch_id), movementType: m.movement_type, quantity: Number(m.quantity), previousStock: Number(m.previous_stock), newStock: Number(m.new_stock), reason: m.reason || '', userId: String(m.user_id || ''), referenceId: m.reference_id || undefined, createdAt: m.created_at });
@@ -259,57 +263,6 @@ const cashCreditFromDb = (c: any, repayments: CashCreditRepayment[] = []): CashC
 const quickButtonToDb = (b: QuickSaleButton) => ({ id: b.id, label: b.label, items: b.items, color: b.color, branch_scope: b.branchScope, is_active: b.isActive, created_by: b.createdBy, created_at: b.createdAt });
 const quickButtonFromDb = (b: any): QuickSaleButton => ({ id: String(b.id), label: b.label, items: b.items || [], color: b.color, branchScope: b.branch_scope || 'all', isActive: b.is_active, createdBy: b.created_by || '', createdAt: b.created_at });
 
-// ---------- Seed / bootstrap ----------
-
-export async function bootstrap() {
-  if (!isSupabaseConfigured) return;
-  try {
-    const { data, error } = await supabase.from('branches').select('id').limit(1);
-    if (error) throw error;
-    if (data && data.length > 0) return;
-
-    const passwordHash = await sha256Hex('1234');
-    const seedUsers = seed.users.map((u) => userToDb(u, passwordHash));
-    const seedSettings = settingsToDb(seed.defaultSettings);
-
-    await Promise.all([
-      supabase.from('system_settings').upsert(seedSettings),
-      supabase.from('users').insert(seedUsers),
-      supabase.from('branches').insert(seed.branches.map(branchToDb)),
-      supabase.from('categories').insert(seed.categories.map(categoryToDb)),
-      supabase.from('suppliers').insert(seed.suppliers.map(supplierToDb)),
-      supabase.from('customers').insert(seed.customers.map(customerToDb)),
-      supabase.from('products').insert(seed.products.map(productToDb)),
-      supabase.from('branch_stock').insert(seed.branchStocks.map(stockToDb)),
-      supabase.from('sales').insert(seed.sales.map(saleToDb)),
-      supabase.from('credit_sales').insert(seed.creditSales.map(creditToDb)),
-      supabase.from('expenses').insert(seed.expenses.map(expenseToDb)),
-      supabase.from('stock_transfers').insert(seed.stockTransfers.map(transferToDb)),
-      supabase.from('notifications').insert(seed.notifications.map(notificationToDb)),
-      supabase.from('audit_logs').insert(seed.auditLogs.map(auditToDb)),
-      supabase.from('account_balances').insert(seed.accountBalances.map(balanceToDb)),
-      supabase.from('capitals').insert(seed.capitals.map(capitalToDb)),
-      supabase.from('stock_requests').insert(seed.stockRequests.map(requestToDb)),
-      supabase.from('stock_additions').insert(seed.stockAdditions.map(additionToDb)),
-      supabase.from('quick_sale_buttons').insert(seed.quickSaleButtons.map(quickButtonToDb)),
-      supabase.from('cash_credits').insert(seed.cashCredits.map(cashCreditToDb)),
-    ]);
-
-    const saleItems = seed.sales.flatMap((s) => s.items.map((i) => saleItemToDb(s.id, i)));
-    const requestItems = seed.stockRequests.flatMap((r) => r.items.map((i) => requestItemToDb(r.id, i)));
-    const transferItems = seed.stockTransfers.flatMap((t) => t.items.map((i) => ({ id: `${t.id}-${i.productId}`, transfer_id: t.id, product_id: i.productId, quantity: i.quantity, received_quantity: i.receivedQuantity ?? null })));
-    const repayments = seed.cashCredits.flatMap((c) => c.repayments.map((r) => repaymentToDb(c.id, r)));
-    if (saleItems.length) await supabase.from('sale_items').insert(saleItems);
-    if (requestItems.length) await supabase.from('stock_request_items').insert(requestItems);
-    if (transferItems.length) await supabase.from('transfer_items').insert(transferItems);
-    if (repayments.length) await supabase.from('cash_credit_repayments').insert(repayments);
-
-
-  } catch (e) {
-    reportError(e, 'Bootstrap');
-  }
-}
-
 // ---------- API ----------
 
 const fetchAll = async <T>(table: string, mapper: (row: any) => T): Promise<T[]> => {
@@ -335,7 +288,6 @@ export const api = {
 
   async login(username: string, password: string): Promise<User> {
     guardConfigured();
-    await bootstrap();
     const name = username.trim().toLowerCase();
     const { data: user, error } = await supabase
       .from('users')
@@ -435,7 +387,7 @@ export const api = {
     } catch (e) {
       reportError(e, 'Load settings');
     }
-    return seed.defaultSettings;
+    return { businessName: 'JJ Fresh Chemicals', businessAddress: '', businessPhone: '', businessEmail: '', logoUrl: '', taxRate: 0, currency: 'UGX', lowStockThreshold: 10, receiptFooter: '' };
   },
 
   // ---------- Writes ----------
@@ -528,6 +480,15 @@ export const api = {
       { id: opId(), mode: 'upsert', table: 'sales', row: saleToDb(sale) },
       { id: opId(), mode: 'delete', table: 'sale_items', column: 'sale_id', value: sale.id },
       ...sale.items.map((i) => ({ id: opId(), mode: 'upsert' as const, table: 'sale_items', row: saleItemToDb(sale.id, i) })),
+    ]);
+  },
+
+  async deleteSale(saleId: string) {
+    await runOps([
+      { id: opId(), mode: 'delete', table: 'sale_items', column: 'sale_id', value: saleId },
+      { id: opId(), mode: 'delete', table: 'sale_returns', column: 'sale_id', value: saleId },
+      { id: opId(), mode: 'delete', table: 'credit_sales', column: 'sale_id', value: saleId },
+      { id: opId(), mode: 'delete', table: 'sales', column: 'id', value: saleId },
     ]);
   },
 

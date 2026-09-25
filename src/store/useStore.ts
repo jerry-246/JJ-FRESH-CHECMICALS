@@ -23,31 +23,26 @@ import {
   CashCredit,
   CashCreditRepayment,
 } from '../types';
-import {
-  users as seedUsers,
-  branches as seedBranches,
-  categories as seedCategories,
-  suppliers as seedSuppliers,
-  customers as seedCustomers,
-  products as seedProducts,
-  branchStocks as seedBranchStocks,
-  sales as seedSales,
-  stockTransfers as seedTransfers,
-  notifications as seedNotifications,
-  auditLogs as seedAuditLogs,
-  defaultSettings,
-  expenses as seedExpenses,
-  creditSales as seedCreditSales,
-  accountBalances as seedAccountBalances,
-  capitals as seedCapitals,
-  stockRequests as seedStockRequests,
-  stockAdditions as seedStockAdditions,
-  quickSaleButtons as seedQuickSaleButtons,
-  cashCredits as seedCashCredits,
-  generateInvoiceNumber,
-} from '../data/seedData';
 import { api, clearApiTokens } from '../services/api';
 import { reportError, notifySuccess } from '../utils/errorBus';
+
+const DEFAULT_SETTINGS: SystemSettings = {
+  businessName: 'JJ Fresh Chemicals',
+  businessAddress: '',
+  businessPhone: '',
+  businessEmail: '',
+  logoUrl: '',
+  taxRate: 0,
+  currency: 'UGX',
+  lowStockThreshold: 10,
+  receiptFooter: '',
+};
+
+function generateInvoiceNumber(branchId: string): string {
+  const prefix = branchId === 'branch-1' ? 'MAS' : 'IGA';
+  const timestamp = Date.now().toString().slice(-5);
+  return `INV-${prefix}-${timestamp}`;
+}
 
 const AUTH_STORAGE_KEY = 'jj-pos-auth';
 
@@ -160,6 +155,7 @@ interface POSState {
   // Stock Management
   updateBranchStock: (productId: string, branchId: string, quantity: number, type: StockMovement['movementType'], reason: string) => void;
   addStockMovement: (movement: StockMovement) => void;
+  saveBranchPrices: (productId: string, prices: Record<string, { sellingPrice?: number; buyingPrice?: number }>) => void;
 
   // Transfer Management
   createTransfer: (transfer: StockTransfer) => void;
@@ -168,6 +164,7 @@ interface POSState {
 
   // Sale Management
   createSale: (sale: Sale) => void;
+  deleteSale: (saleId: string) => void;
   returnSale: (saleId: string, reason: string, items: { productId: string; quantity: number; unitPrice: number }[]) => void;
 
   // Notification Management
@@ -241,27 +238,27 @@ export const useStore = create<POSState>()((set, get) => ({
   isBootSyncing: storedAuth.isAuthenticated,
 
   // Initial Data
-  users: seedUsers,
-  branches: seedBranches,
-  categories: seedCategories,
-  suppliers: seedSuppliers,
-  customers: seedCustomers,
-  products: seedProducts,
-  branchStocks: seedBranchStocks,
+  users: [],
+  branches: [],
+  categories: [],
+  suppliers: [],
+  customers: [],
+  products: [],
+  branchStocks: [],
   stockMovements: [],
-  sales: seedSales,
-  stockTransfers: seedTransfers,
-  notifications: seedNotifications,
-  auditLogs: seedAuditLogs,
-  settings: defaultSettings,
-  expenses: seedExpenses,
-  creditSales: seedCreditSales,
-  accountBalances: seedAccountBalances,
-  capitals: seedCapitals,
-  stockRequests: seedStockRequests,
-  stockAdditions: seedStockAdditions,
-  quickSaleButtons: seedQuickSaleButtons,
-  cashCredits: seedCashCredits,
+  sales: [],
+  stockTransfers: [],
+  notifications: [],
+  auditLogs: [],
+  settings: DEFAULT_SETTINGS,
+  expenses: [],
+  creditSales: [],
+  accountBalances: [],
+  capitals: [],
+  stockRequests: [],
+  stockAdditions: [],
+  quickSaleButtons: [],
+  cashCredits: [],
 
   // Auth Actions
   login: async (username: string, password: string) => {
@@ -883,6 +880,37 @@ export const useStore = create<POSState>()((set, get) => ({
     void api.saveStockMovement(movement).catch((err) => reportError(err, 'Save stock movement'));
   },
 
+  saveBranchPrices: (productId, prices) => {
+    const current = get().branchStocks;
+    const now = new Date().toISOString();
+    for (const [branchId, price] of Object.entries(prices)) {
+      if (!price || (price.sellingPrice == null && price.buyingPrice == null)) continue;
+      const existing = current.find((s) => s.productId === productId && s.branchId === branchId);
+      const row: BranchStock = existing
+        ? {
+            ...existing,
+            sellingPrice: price.sellingPrice != null ? price.sellingPrice : existing.sellingPrice,
+            buyingPrice: price.buyingPrice != null ? price.buyingPrice : existing.buyingPrice,
+            lastUpdated: now,
+          }
+        : {
+            id: `bs-${Date.now()}-${productId}-${branchId}`,
+            productId,
+            branchId,
+            quantity: 0,
+            lastUpdated: now,
+            sellingPrice: price.sellingPrice != null ? price.sellingPrice : undefined,
+            buyingPrice: price.buyingPrice != null ? price.buyingPrice : undefined,
+          };
+      set((state) => ({
+        branchStocks: existing
+          ? state.branchStocks.map((bs) => (bs.id === existing.id ? { ...bs, ...row } : bs))
+          : [...state.branchStocks, row],
+      }));
+      void api.saveBranchStock(row).catch((err) => reportError(err, 'Save branch price'));
+    }
+  },
+
   // Transfer Management
   createTransfer: (transfer) => {
     set((state) => ({
@@ -1048,6 +1076,33 @@ export const useStore = create<POSState>()((set, get) => ({
     }));
     notifySuccess(`Sale ${sale.invoiceNumber} returned and stock restored.`, 'Sales');
     void api.saveSale(updatedSale).catch((err) => reportError(err, 'Save sale return'));
+  },
+
+  deleteSale: (saleId) => {
+    const { sales, addAuditLog, currentUser, creditSales } = get();
+    const sale = sales.find((s) => s.id === saleId);
+    if (!sale) return;
+    set((state) => ({ sales: state.sales.filter((s) => s.id !== saleId) }));
+    notifySuccess(`Sale ${sale.invoiceNumber} deleted from history.`, 'Sales');
+    addAuditLog({
+      id: `log-${Date.now()}`,
+      action: 'sale_deleted',
+      module: 'sales',
+      description: `Deleted sale ${sale.invoiceNumber} (${sale.totalAmount.toLocaleString()}) from history`,
+      userId: currentUser?.id || 'system',
+      branchId: sale.branchId,
+      createdAt: new Date().toISOString(),
+    });
+    if (creditSales) {
+      set((state) => ({ creditSales: state.creditSales.filter((c) => c.saleId !== saleId) }));
+    }
+    void api.deleteSale(saleId).catch((err) => {
+      reportError(err, 'Delete sale');
+      set((state) => ({ sales: [...state.sales, sale] }));
+      if (creditSales) {
+        set((state) => ({ creditSales: [...state.creditSales, ...creditSales.filter((c) => c.saleId === saleId)] }));
+      }
+    });
   },
 
   // Notification Management
@@ -1449,12 +1504,13 @@ export const useStore = create<POSState>()((set, get) => ({
           message: `Not enough stock for ${product.name} (${available} available, ${item.quantity} needed).`,
         };
       }
-      const itemNet = product.sellingPrice * item.quantity;
+      const unitPrice = stock?.sellingPrice ?? product.sellingPrice;
+      const itemNet = unitPrice * item.quantity;
       const vatAmount = Math.round((itemNet * product.vatPercent) / 100);
       resolvedItems.push({
         product,
         quantity: item.quantity,
-        unitPrice: product.sellingPrice,
+        unitPrice,
         discount: 0,
         vatAmount,
         total: Math.round(itemNet) + vatAmount,
@@ -1470,7 +1526,7 @@ export const useStore = create<POSState>()((set, get) => ({
     const totalAmount = subtotal + totalVat;
     const profit = Math.round(
       resolvedItems.reduce(
-        (sum, i) => sum + (i.unitPrice - i.product.buyingPrice) * i.quantity,
+        (sum, i) => sum + (i.unitPrice - (i.product.buyingPrice ?? 0)) * i.quantity,
         0
       )
     );

@@ -34,6 +34,7 @@ export const Products: React.FC = () => {
     deactivateProduct,
     activateProduct,
     deleteProduct,
+    saveBranchPrices,
   } = useStore();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -48,6 +49,7 @@ export const Products: React.FC = () => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formError, setFormError] = useState('');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [branchPrices, setBranchPrices] = useState<Record<string, { selling: string; buying: string }>>({});
 
   const isAdmin = currentUser?.role === 'admin';
 
@@ -100,6 +102,15 @@ export const Products: React.FC = () => {
     setFormError('');
     if (product) {
       setEditingProduct(product);
+      const prices: Record<string, { selling: string; buying: string }> = {};
+      for (const b of branches) {
+        const bs = branchStocks.find((s) => s.productId === product.id && s.branchId === b.id);
+        prices[b.id] = {
+          selling: bs?.sellingPrice != null ? String(bs.sellingPrice) : '',
+          buying: bs?.buyingPrice != null ? String(bs.buyingPrice) : '',
+        };
+      }
+      setBranchPrices(prices);
       setFormData({
         name: product.name,
         sku: product.sku,
@@ -118,6 +129,11 @@ export const Products: React.FC = () => {
       });
     } else {
       setEditingProduct(null);
+      const emptyPrices: Record<string, { selling: string; buying: string }> = {};
+      for (const b of branches) {
+        emptyPrices[b.id] = { selling: '', buying: '' };
+      }
+      setBranchPrices(emptyPrices);
       setFormData({
         name: '',
         sku: resolveFreeSku(),
@@ -231,6 +247,41 @@ export const Products: React.FC = () => {
         branchId: formData.initialBranchId,
         quantity: Number(formData.initialStock) || 0,
       });
+    }
+
+    const productId = `prod-${Date.now()}`;
+    if (editingProduct) {
+      updateProduct(editingProduct.id, cleanData);
+    } else {
+      if (!formData.initialBranchId) {
+        setFormError('Select the branch that will receive the initial stock.');
+        return;
+      }
+      const newProduct: Product = {
+        ...cleanData,
+        id: productId,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+      };
+      addProduct(newProduct, {
+        branchId: formData.initialBranchId,
+        quantity: Number(formData.initialStock) || 0,
+      });
+    }
+
+    const pricesToSave: Record<string, { sellingPrice?: number; buyingPrice?: number }> = {};
+    for (const b of branches) {
+      const row = branchPrices[b.id];
+      if (!row) continue;
+      if (row.selling.trim() !== '' || row.buying.trim() !== '') {
+        pricesToSave[b.id] = {
+          sellingPrice: row.selling.trim() !== '' ? Number(row.selling) : undefined,
+          buyingPrice: row.buying.trim() !== '' ? Number(row.buying) : undefined,
+        };
+      }
+    }
+    if (Object.keys(pricesToSave).length > 0) {
+      saveBranchPrices(editingProduct?.id ?? productId, pricesToSave);
     }
     setShowModal(false);
   };
@@ -731,6 +782,67 @@ export const Products: React.FC = () => {
                     className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
                   />
                 </div>
+                {isAdmin && (
+                  <div className="md:col-span-2">
+                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                      Prices by Branch (leave blank to use the default prices above)
+                    </label>
+                    <div className="space-y-2">
+                      {branches.map((b) => {
+                        const row = branchPrices[b.id] || { selling: '', buying: '' };
+                        return (
+                          <div
+                            key={b.id}
+                            className="grid grid-cols-[1fr_2fr] gap-2 items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-3"
+                          >
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{b.name}</span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">
+                                  Selling Price (UGX)
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  placeholder="Default"
+                                  value={row.selling}
+                                  onChange={(e) =>
+                                    setBranchPrices({
+                                      ...branchPrices,
+                                      [b.id]: { ...row, selling: e.target.value },
+                                    })
+                                  }
+                                  className="w-full px-2 py-1.5 text-sm bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-md focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">
+                                  Buying Price (UGX)
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  placeholder="Default"
+                                  value={row.buying}
+                                  onChange={(e) =>
+                                    setBranchPrices({
+                                      ...branchPrices,
+                                      [b.id]: { ...row, buying: e.target.value },
+                                    })
+                                  }
+                                  className="w-full px-2 py-1.5 text-sm bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-md focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                     VAT (%)

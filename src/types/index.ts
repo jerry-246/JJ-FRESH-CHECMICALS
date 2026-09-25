@@ -101,6 +101,8 @@ export interface BranchStock {
   branchId: string;
   quantity: number;
   lastUpdated: string;
+  sellingPrice?: number;
+  buyingPrice?: number;
 }
 
 // Stock Movement Types
@@ -228,6 +230,7 @@ export type AuditAction =
   | 'failed_login' 
   | 'sale_created' 
   | 'sale_returned' 
+  | 'sale_deleted' 
   | 'stock_added' 
   | 'stock_reduced' 
   | 'stock_adjusted' 

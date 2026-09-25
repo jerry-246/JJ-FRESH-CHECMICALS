@@ -141,7 +141,7 @@ export const Reports: React.FC = () => {
 
     const totalStockValue = relevantStocks.reduce((sum, bs) => {
       const product = products.find((p) => p.id === bs.productId);
-      return sum + (product ? bs.quantity * product.sellingPrice : 0);
+      return sum + (product ? bs.quantity * (bs.sellingPrice ?? product.sellingPrice) : 0);
     }, 0);
 
     const lowStockItems = relevantStocks.filter((bs) => {
@@ -283,8 +283,8 @@ export const Reports: React.FC = () => {
                 branch: branch?.name || '-',
                 quantity: bs.quantity,
                 minStock: product?.minimumStock || 0,
-                unitPrice: product?.sellingPrice || 0,
-                stockValue: bs.quantity * (product?.sellingPrice || 0),
+                unitPrice: product ? (bs.sellingPrice ?? product.sellingPrice) : 0,
+                stockValue: bs.quantity * (product ? (bs.sellingPrice ?? product.sellingPrice) : 0),
                 status,
               };
             }),

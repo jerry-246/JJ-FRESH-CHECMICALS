@@ -27,6 +27,7 @@ interface CartItem {
   product: Product;
   quantity: number;
   discount: number;
+  unitPrice: number;
 }
 
 export const PointOfSale: React.FC = () => {
@@ -55,6 +56,12 @@ export const PointOfSale: React.FC = () => {
 
   // The active branch for this sale session - always a string
   const activeBranchId: string = isAdmin ? selectedBranchId : (userBranchId || 'branch-1');
+
+  // Per-branch pricing: the active branch's own selling price wins, otherwise the product default.
+  const branchStockFor = (productId: string) =>
+    branchStocks.find((bs) => bs.productId === productId && bs.branchId === activeBranchId);
+  const priceFor = (product: Product) => branchStockFor(product.id)?.sellingPrice ?? product.sellingPrice;
+  const costFor = (product: Product) => branchStockFor(product.id)?.buyingPrice ?? product.buyingPrice;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('');
@@ -171,14 +178,14 @@ export const PointOfSale: React.FC = () => {
   // This also kills floating-point dust (e.g. 14160.00000002) that was keeping
   // the "Complete Sale" button disabled when the user typed the exact amount.
   const cartSubtotal = Math.round(
-    cart.reduce((sum, item) => sum + item.product.sellingPrice * item.quantity, 0)
+    cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
   );
 
   const cartDiscount = Math.round(cart.reduce((sum, item) => sum + item.discount, 0));
 
   const cartVat = Math.round(
     cart.reduce((sum, item) => {
-      const itemTotal = item.product.sellingPrice * item.quantity - item.discount;
+      const itemTotal = item.unitPrice * item.quantity - item.discount;
       return sum + (itemTotal * item.product.vatPercent) / 100;
     }, 0)
   );
@@ -200,7 +207,7 @@ export const PointOfSale: React.FC = () => {
         );
       }
     } else {
-      setCart([...cart, { product, quantity: 1, discount: 0 }]);
+      setCart([...cart, { product, quantity: 1, discount: 0, unitPrice: priceFor(product) }]);
     }
   };
 
@@ -296,13 +303,13 @@ export const PointOfSale: React.FC = () => {
         customerId: selectedCustomer || undefined,
         userId: currentUser?.id || '',
         items: cart.map((item) => {
-          const itemTotal = item.product.sellingPrice * item.quantity - item.discount;
+          const itemTotal = item.unitPrice * item.quantity - item.discount;
           const vatAmount = (itemTotal * item.product.vatPercent) / 100;
           return {
             id: `si-${Date.now()}-${item.product.id}`,
             productId: item.product.id,
             quantity: item.quantity,
-            unitPrice: item.product.sellingPrice,
+            unitPrice: item.unitPrice,
             discount: item.discount,
             vatAmount: Math.round(vatAmount),
             total: Math.round(itemTotal + vatAmount),
@@ -320,7 +327,7 @@ export const PointOfSale: React.FC = () => {
           cart.reduce((sum, item) => {
             return (
               sum +
-              (item.product.sellingPrice - item.product.buyingPrice) * item.quantity -
+              (item.unitPrice - costFor(item.product)) * item.quantity -
               item.discount
             );
           }, 0)
@@ -545,7 +552,7 @@ export const PointOfSale: React.FC = () => {
                     {product.name}
                   </p>
                   <p className="text-emerald-600 dark:text-emerald-400 font-extrabold text-base">
-                    {formatCurrency(product.sellingPrice)}
+                    {formatCurrency(priceFor(product))}
                   </p>
                   <div className="flex items-center justify-between mt-1.5 gap-1">
                     <span className="text-[11px] text-slate-400 truncate">{categoryName(product.categoryId) || 'General'}</span>
@@ -620,7 +627,7 @@ export const PointOfSale: React.FC = () => {
                       {item.product.name}
                     </p>
                     <p className="text-sm text-slate-500">
-                      {formatCurrency(item.product.sellingPrice)} each
+                      {formatCurrency(item.unitPrice)} each
                     </p>
                   </div>
                   <button
@@ -656,7 +663,7 @@ export const PointOfSale: React.FC = () => {
                     </button>
                   </div>
                   <p className="font-semibold text-slate-800 dark:text-white">
-                    {formatCurrency(item.product.sellingPrice * item.quantity)}
+                    {formatCurrency(item.unitPrice * item.quantity)}
                   </p>
                 </div>
               </div>

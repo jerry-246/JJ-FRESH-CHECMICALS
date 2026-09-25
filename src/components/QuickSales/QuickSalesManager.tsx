@@ -19,6 +19,7 @@ export const QuickSalesManager: React.FC = () => {
     quickSaleButtons,
     products,
     branches,
+    branchStocks,
     currentUser,
     addQuickSaleButton,
     updateQuickSaleButton,
@@ -37,11 +38,23 @@ export const QuickSalesManager: React.FC = () => {
 
   const activeProducts = useMemo(() => products.filter((p) => p.isActive), [products]);
 
+  const previewBranchId =
+    editing?.branchScope && editing.branchScope !== 'all' ? editing.branchScope : undefined;
+  const previewStockFor = (productId: string) =>
+    previewBranchId
+      ? branchStocks.find((bs) => bs.productId === productId && bs.branchId === previewBranchId)
+      : undefined;
+  const previewPrice = (productId: string) => {
+    const p = products.find((x) => x.id === productId);
+    if (!p) return 0;
+    return previewStockFor(productId)?.sellingPrice ?? p.sellingPrice;
+  };
+
   const buttonTotal = (btnItems: QuickSaleItem[]) =>
     btnItems.reduce((sum, it) => {
       const p = products.find((x) => x.id === it.productId);
       if (!p) return sum;
-      const net = p.sellingPrice * it.quantity;
+      const net = previewPrice(it.productId) * it.quantity;
       return sum + net + (net * p.vatPercent) / 100;
     }, 0);
 
@@ -322,7 +335,7 @@ export const QuickSalesManager: React.FC = () => {
                         />
                         {p && (
                           <span className="text-xs text-slate-500 whitespace-nowrap hidden sm:block">
-                            @ {formatCurrency(p.sellingPrice)}
+                            @ {formatCurrency(previewPrice(it.productId))}
                           </span>
                         )}
                         {items.length > 1 && (

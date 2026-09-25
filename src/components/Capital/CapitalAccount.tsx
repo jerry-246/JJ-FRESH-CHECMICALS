@@ -38,7 +38,7 @@ export const CapitalAccount: React.FC = () => {
       .filter((bs) => bs.branchId === branchId)
       .reduce((sum, bs) => {
         const product = products.find((p) => p.id === bs.productId);
-        return sum + (product ? bs.quantity * product.sellingPrice : 0);
+        return sum + (product ? bs.quantity * (bs.sellingPrice ?? product.sellingPrice) : 0);
       }, 0);
   };
 

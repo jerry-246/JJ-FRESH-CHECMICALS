@@ -137,7 +137,10 @@ export const StockManagement: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
               {stockData.map((item) => {
-                const stockValue = item.totalStock * item.product.sellingPrice;
+                const stockValue = item.stocks.reduce(
+                  (sum, s) => sum + s.quantity * (s.sellingPrice ?? item.product.sellingPrice),
+                  0
+                );
                 return (
                   <tr key={item.product.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
                     <td className="px-4 py-4">

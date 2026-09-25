@@ -113,7 +113,7 @@ export const Dashboard: React.FC<{ onNavigate?: (page: string) => void }> = ({ o
 
     const totalStockValue = relevantStocks.reduce((sumv, bs) => {
       const product = products.find((p) => p.id === bs.productId);
-      return sumv + (product ? bs.quantity * product.sellingPrice : 0);
+      return sumv + (product ? bs.quantity * (bs.sellingPrice ?? product.sellingPrice) : 0);
     }, 0);
 
     const pendingTransfers = stockTransfers.filter((t) => t.status === 'pending').length;

@@ -95,7 +95,7 @@ export const Expenses: React.FC = () => {
 
   return (
     <div className="space-y-4 md:space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
         <div>
           <h2 className="text-xl md:text-2xl font-bold text-slate-800 dark:text-white">Expenses</h2>
           <p className="text-slate-500 text-sm">{filteredExpenses.length} expenses recorded</p>

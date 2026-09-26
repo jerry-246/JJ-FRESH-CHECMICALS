@@ -64,7 +64,7 @@ export const Layout: React.FC<LayoutProps> = ({
           onNavigate={(page) => { onPageChange(page); setSidebarOpen(false); }}
         />
 
-        <main className="flex-1 overflow-auto p-3 sm:p-4 lg:p-6 pb-20 sm:pb-6">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-6 pb-20 sm:pb-6">
           {children}
         </main>
 

@@ -182,7 +182,7 @@ export const Users: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white">User Management</h2>
           <p className="text-slate-500">{filteredUsers.length} users</p>

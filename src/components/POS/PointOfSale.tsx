@@ -388,11 +388,11 @@ export const PointOfSale: React.FC = () => {
   return (
     <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-180px)]">
       {/* Products Section */}
-      <div className="flex-1 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col">
         {/* Search & Barcode */}
         <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700 mb-4">
           <div className="flex flex-col sm:flex-row gap-3">
-            <div className="flex-1 relative">
+            <div className="flex-1 min-w-0 relative">
               <Search
                 size={18}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
@@ -575,7 +575,7 @@ export const PointOfSale: React.FC = () => {
       </div>
 
       {/* Cart Section */}
-      <div className="lg:w-96 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 flex flex-col">
+      <div className="lg:w-96 lg:shrink-0 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 flex flex-col">
         {/* Cart Header */}
         <div className="p-4 border-b border-slate-200 dark:border-slate-700">
           <div className="flex items-center justify-between">

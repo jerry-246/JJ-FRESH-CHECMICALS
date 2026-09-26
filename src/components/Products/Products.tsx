@@ -386,7 +386,7 @@ export const Products: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white">
             Products
@@ -414,7 +414,7 @@ export const Products: React.FC = () => {
             onChange={setSearchTerm}
             placeholder="Search by name, SKU, or barcode..."
           />
-          <div className="grid grid-cols-2 gap-3 sm:flex sm:gap-4 sm:shrink-0">
+          <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:gap-4">
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}

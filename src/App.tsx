@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useStore } from './store/useStore';
 import { isSupabaseConfigured } from './services/supabase';
+import { startAutoSync, stopAutoSync } from './services/autoSync';
 import { ErrorBoundary } from './components/ErrorBoundary/ErrorBoundary';
 import { Login } from './components/Login/Login';
 import { Layout } from './components/Layout/Layout';
@@ -70,6 +71,12 @@ function App() {
     const page = new URLSearchParams(window.location.search).get('page');
     return page || 'dashboard';
   });
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    startAutoSync();
+    return () => stopAutoSync();
+  }, [isAuthenticated]);
 
   if (!isSupabaseConfigured) {
     return <div style={{ padding: 40, textAlign: 'center', fontSize: 18 }}>Supabase is not configured. Check environment variables.</div>;

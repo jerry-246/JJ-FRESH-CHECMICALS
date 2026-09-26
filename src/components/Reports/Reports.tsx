@@ -452,7 +452,7 @@ export const Reports: React.FC = () => {
         <span><strong>{customers.length}</strong> customers</span>
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Reports</h2>
           <p className="text-slate-500">View business analytics and reports</p>

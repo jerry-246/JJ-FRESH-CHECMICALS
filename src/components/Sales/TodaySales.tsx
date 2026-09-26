@@ -92,7 +92,7 @@ export const TodaySales: React.FC<{ onNavigate?: (page: string) => void }> = ({ 
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Today's Sales</h2>
           <p className="text-slate-500">

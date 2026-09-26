@@ -283,6 +283,16 @@ const safeRows = async <T>(table: string, mapper: (row: any) => T): Promise<T[]>
   }
 };
 
+/** Tables loaded by loadAll(): used by live auto-sync to subscribe to changes. */
+export const REALTIME_TABLES = [
+  'users', 'branches', 'categories', 'suppliers', 'customers', 'products',
+  'branch_stock', 'stock_movements', 'sales', 'stock_transfers', 'notifications',
+  'audit_logs', 'expenses', 'credit_sales', 'account_balances', 'capitals',
+  'stock_requests', 'stock_additions', 'sale_items', 'stock_request_items',
+  'transfer_items', 'quick_sale_buttons', 'cash_credits', 'cash_credit_repayments',
+  'system_settings',
+] as const;
+
 export const api = {
   backfillProductImages,
 
@@ -313,37 +323,38 @@ export const api = {
     return userFromDb(user);
   },
 
-  async loadAll() {
+  async loadAll(strict = false) {
+    const getRows = strict ? fetchAll : safeRows;
     const [
       users, branches, categories, suppliers, customers, products, branchStocks,
       stockMovements, sales, stockTransfers, notifications, auditLogs, expenses,
       creditSales, accountBalances, capitals, stockRequests, stockAdditions,
       saleItems, requestItemRows, transferItemRows, quickSaleButtons, cashCreditRows, repaymentRows,
     ] = await Promise.all([
-      safeRows('users', userFromDb),
-      safeRows('branches', branchFromDb),
-      safeRows('categories', categoryFromDb),
-      safeRows('suppliers', supplierFromDb),
-      safeRows('customers', customerFromDb),
-      safeRows('products', productFromDb),
-      safeRows('branch_stock', stockFromDb),
-      safeRows('stock_movements', movementFromDb),
-      safeRows('sales', (r) => r),
-      safeRows('stock_transfers', (r) => r),
-      safeRows('notifications', notificationFromDb),
-      safeRows('audit_logs', auditFromDb),
-      safeRows('expenses', expenseFromDb),
-      safeRows('credit_sales', creditFromDb),
-      safeRows('account_balances', balanceFromDb),
-      safeRows('capitals', capitalFromDb),
-      safeRows('stock_requests', (r) => r),
-      safeRows('stock_additions', additionFromDb),
-      safeRows('sale_items', (i) => i),
-      safeRows('stock_request_items', (i) => i),
-      safeRows('transfer_items', (i) => i),
-      safeRows('quick_sale_buttons', quickButtonFromDb),
-      safeRows('cash_credits', (r) => r),
-      safeRows('cash_credit_repayments', (r) => r),
+      getRows('users', userFromDb),
+      getRows('branches', branchFromDb),
+      getRows('categories', categoryFromDb),
+      getRows('suppliers', supplierFromDb),
+      getRows('customers', customerFromDb),
+      getRows('products', productFromDb),
+      getRows('branch_stock', stockFromDb),
+      getRows('stock_movements', movementFromDb),
+      getRows('sales', (r) => r),
+      getRows('stock_transfers', (r) => r),
+      getRows('notifications', notificationFromDb),
+      getRows('audit_logs', auditFromDb),
+      getRows('expenses', expenseFromDb),
+      getRows('credit_sales', creditFromDb),
+      getRows('account_balances', balanceFromDb),
+      getRows('capitals', capitalFromDb),
+      getRows('stock_requests', (r) => r),
+      getRows('stock_additions', additionFromDb),
+      getRows('sale_items', (i) => i),
+      getRows('stock_request_items', (i) => i),
+      getRows('transfer_items', (i) => i),
+      getRows('quick_sale_buttons', quickButtonFromDb),
+      getRows('cash_credits', (r) => r),
+      getRows('cash_credit_repayments', (r) => r),
     ]);
 
     const salesByItem: Record<string, any[]> = {};

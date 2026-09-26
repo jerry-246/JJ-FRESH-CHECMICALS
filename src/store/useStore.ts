@@ -88,6 +88,8 @@ interface POSState {
   logout: () => void;
   /** Reloads every entity from Supabase into the store. */
   refreshData: () => Promise<void>;
+  /** Full strict reload used by live auto-sync; throws (keeps last good data) on any failure. */
+  syncNow: () => Promise<void>;
 
   // Data
   users: User[];
@@ -316,6 +318,11 @@ export const useStore = create<POSState>()((set, get) => ({
       }
       reportError(e, 'Refresh data');
     }
+  },
+
+  syncNow: async () => {
+    const loaded = await api.loadAll(true);
+    set({ ...(loaded as Record<string, unknown>), isBootSyncing: false });
   },
 
   logout: () => {

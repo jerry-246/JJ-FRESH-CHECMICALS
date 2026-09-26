@@ -146,7 +146,7 @@ export const Categories: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Categories</h2>
           <p className="text-slate-500">{filteredCategories.length} categories</p>
@@ -263,7 +263,8 @@ export const Categories: React.FC = () => {
 
       {view === 'list' && !selectedCategory && (
         <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
             <thead className="bg-slate-50 dark:bg-slate-700/50">
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Category</th>
@@ -340,6 +341,7 @@ export const Categories: React.FC = () => {
               </tbody>
             )}
           </table>
+          </div>
         </div>
       )}
 

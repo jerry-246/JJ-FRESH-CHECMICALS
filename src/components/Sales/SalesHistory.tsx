@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Search, Eye, Printer, Trash2, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { formatCurrency } from '../../data/seedData';
+import { formatCurrency, formatQuantity } from '../../data/seedData';
 import { printReceipt } from '../../utils/printReceipt';
 import { ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -399,7 +399,7 @@ export const SalesHistory: React.FC = () => {
                     return (
                       <div key={index} className="flex justify-between text-sm">
                         <span className="text-slate-600 dark:text-slate-400">
-                          {product?.name} × {item.quantity}
+                          {product?.name} × {formatQuantity(item.quantity)}
                         </span>
                         <span className="font-medium">{formatCurrency(item.total)}</span>
                       </div>

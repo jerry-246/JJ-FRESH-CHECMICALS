@@ -4,6 +4,7 @@ import { useStore } from '../../store/useStore';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FormError } from '../ui/FormError';
+import { formatQuantity } from '../../data/seedData';
 
 export const Transfers: React.FC = () => {
   const { stockTransfers, branches, products, currentUser, createTransfer, completeTransfer, cancelTransfer, branchStocks } = useStore();
@@ -266,7 +267,7 @@ export const Transfers: React.FC = () => {
                     return (
                       <div key={index} className="flex justify-between text-sm">
                         <span className="text-slate-600 dark:text-slate-400">{product?.name}</span>
-                        <span className="font-medium">{item.quantity} units</span>
+                        <span className="font-medium">{formatQuantity(item.quantity)} units</span>
                       </div>
                     );
                   })}

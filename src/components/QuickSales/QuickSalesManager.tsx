@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Zap, Plus, Edit2, Trash2, X, Save, Power } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { formatCurrency } from '../../data/seedData';
+import { formatCurrency, formatQuantity } from '../../data/seedData';
 import { QuickSaleButton, QuickSaleItem, QuickButtonColor } from '../../types';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 
@@ -196,7 +196,7 @@ export const QuickSalesManager: React.FC = () => {
                     return (
                       <div key={idx} className="flex justify-between text-sm">
                         <span className="text-slate-600 dark:text-slate-400">{p?.name || 'Unknown'}</span>
-                        <span className="font-medium text-slate-800 dark:text-white">× {it.quantity}</span>
+                        <span className="font-medium text-slate-800 dark:text-white">× {formatQuantity(it.quantity)}</span>
                       </div>
                     );
                   })}

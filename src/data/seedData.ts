@@ -17,3 +17,11 @@ export function formatCurrency(amount: number): string {
     maximumFractionDigits: 0,
   }).format(amount);
 }
+
+export function snapQty(qty: number): number {
+  return Math.round((Number(qty) || 0) * 10000) / 10000;
+}
+
+export function formatQuantity(qty: number): string {
+  return String(snapQty(qty));
+}

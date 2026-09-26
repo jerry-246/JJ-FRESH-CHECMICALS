@@ -17,7 +17,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { formatCurrency, generateInvoiceNumber } from '../../data/seedData';
+import { formatCurrency, formatQuantity, generateInvoiceNumber, snapQty } from '../../data/seedData';
 import { reportError } from '../../utils/errorBus';
 import { Product, PaymentMethod, QuickSaleButton } from '../../types';
 import { printReceipt } from '../../utils/printReceipt';
@@ -389,12 +389,12 @@ export const PointOfSale: React.FC = () => {
     <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-180px)]">
       {/* Products Section */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Search & Barcode */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700 mb-4">
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="flex-1 min-w-0 relative">
+        {/* Top Toolbar: search + barcode + branch + category chips */}
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-3 shadow-sm border border-slate-200 dark:border-slate-700 mb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex-1 min-w-40 relative">
               <Search
-                size={18}
+                size={16}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
               <input
@@ -403,12 +403,12 @@ export const PointOfSale: React.FC = () => {
                 placeholder="Search products..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+                className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
               />
             </div>
-            <div className="relative">
+            <div className="w-44 min-w-0 relative">
               <QrCode
-                size={18}
+                size={15}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
               <input
@@ -421,16 +421,31 @@ export const PointOfSale: React.FC = () => {
                     handleBarcodeScan(barcodeInput);
                   }
                 }}
-                className="w-full sm:w-48 pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+                className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
               />
             </div>
+            {isAdmin && (
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-500">
+                Branch
+                <select
+                  value={selectedBranchId}
+                  onChange={(e) => {
+                    setSelectedBranchId(e.target.value);
+                    setCart([]); // Clear cart when switching branches
+                  }}
+                  className="px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none text-sm font-medium"
+                >
+                  {branches.map((branch) => (
+                    <option key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
-        </div>
-
-        {/* Category Filter Chips */}
-        {visibleCategories.length > 0 && (
-          <div className="mb-4">
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+          {visibleCategories.length > 0 && (
+            <div className="flex items-center gap-2 overflow-x-auto pt-2 mt-1 -mb-1">
               {['', ...visibleCategories.map((cat) => cat.id)].map((catId) => {
                 const cat = catId ? categories.find((x) => x.id === catId) : null;
                 const active = catId === activeCategory;
@@ -438,7 +453,7 @@ export const PointOfSale: React.FC = () => {
                   <button
                     key={catId || 'all'}
                     onClick={() => setActiveCategory(catId)}
-                    className={`shrink-0 px-4 py-2 rounded-full text-sm font-semibold border transition-colors ${
+                    className={`shrink-0 px-3 py-1 rounded-full text-[13px] font-semibold border transition-colors ${
                       active
                         ? 'bg-emerald-500 border-emerald-500 text-white'
                         : 'bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-emerald-400'
@@ -449,58 +464,30 @@ export const PointOfSale: React.FC = () => {
                 );
               })}
             </div>
-          </div>
-        )}
-
-        {/* Admin Branch Selector */}
-        {isAdmin && (
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
-            <div className="flex items-center gap-3">
-              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                Selling From Branch:
-              </span>
-              <select
-                value={selectedBranchId}
-                onChange={(e) => {
-                  setSelectedBranchId(e.target.value);
-                  setCart([]); // Clear cart when switching branches
-                }}
-                className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none text-sm font-medium"
-              >
-                {branches.map((branch) => (
-                  <option key={branch.id} value={branch.id}>
-                    {branch.name}
-                  </option>
-                ))}
-              </select>
-              <span className="text-xs text-slate-500">
-                Stock and sales will be recorded for this branch
-              </span>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* Quick Sale Buttons — one tap = instant sale (stock deducted + history logged) */}
         {visibleQuickButtons.length > 0 && (
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-3 shadow-sm border border-slate-200 dark:border-slate-700">
-            <div className="flex items-center justify-between mb-2 px-1">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
-                <Zap size={13} className="text-amber-500" />
-                Quick Sale — instant checkout
-              </p>
+          <div className="bg-white dark:bg-slate-800 rounded-xl px-3 py-2 shadow-sm border border-slate-200 dark:border-slate-700 mb-3 flex items-center gap-2 overflow-x-auto">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1.5 shrink-0 pr-1">
+              <Zap size={13} className="text-amber-500" />
+              Quick Sale
               {isAdmin && (
-                <span className="text-[10px] text-slate-400">Manage in Quick Sale Buttons</span>
+                <span className="text-[10px] font-medium normal-case tracking-normal text-slate-400">
+                  manage in buttons screen
+                </span>
               )}
-            </div>
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            </p>
+            <div className="flex gap-2 shrink-0">
               {visibleQuickButtons.map((qb) => (
                 <button
                   key={qb.id}
                   onClick={() => handleQuickSale(qb)}
-                  className={`${QUICK_COLORS[qb.color] || QUICK_COLORS.emerald} text-white rounded-xl px-4 py-2.5 text-sm font-semibold whitespace-nowrap shadow-sm transition-all flex items-center gap-1.5`}
-                  title={`Instantly sell: ${qb.items.map((i) => `${products.find((p) => p.id === i.productId)?.name || ''} × ${i.quantity}`).join(', ')}`}
+                  className={`${QUICK_COLORS[qb.color] || QUICK_COLORS.emerald} text-white rounded-lg px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap shadow-sm transition-all flex items-center gap-1.5`}
+                  title={`Instantly sell: ${qb.items.map((i) => `${products.find((p) => p.id === i.productId)?.name || ''} × ${formatQuantity(i.quantity)}`).join(', ')}`}
                 >
-                  <Zap size={14} />
+                  <Zap size={13} />
                   {qb.label}
                 </button>
               ))}
@@ -509,8 +496,8 @@ export const PointOfSale: React.FC = () => {
         )}
 
         {/* Products Grid */}
-        <div className="flex-1 overflow-y-auto bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
-          <div className="flex items-center justify-between mb-3">
+        <div className="flex-1 overflow-y-auto bg-white dark:bg-slate-800 rounded-xl p-3 shadow-sm border border-slate-200 dark:border-slate-700">
+          <div className="flex items-center justify-between mb-3 px-1">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 {filteredProducts.length} product{filteredProducts.length === 1 ? '' : 's'} available
@@ -525,14 +512,14 @@ export const PointOfSale: React.FC = () => {
               </button>
             )}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
             {filteredProducts.map((product) => {
               const badge = getStockBadge(product);
               return (
                 <button
                   key={product.id}
                   onClick={() => addToCart(product)}
-                  className="group flex flex-col p-3 bg-white dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 rounded-xl hover:border-emerald-500 hover:shadow-md active:scale-[0.98] transition-all text-left"
+                  className="group flex flex-col p-2 bg-white dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 rounded-xl hover:border-emerald-500 hover:shadow-md active:scale-[0.98] transition-all text-left"
                 >
                   <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-600 flex items-center justify-center mb-2">
                     {product.imageUrl ? (
@@ -543,18 +530,18 @@ export const PointOfSale: React.FC = () => {
                       />
                     ) : (
                       <div className="flex flex-col items-center justify-center text-slate-400 group-hover:text-emerald-500 transition-colors">
-                        <ShoppingCart size={26} />
+                        <ShoppingCart size={30} />
                         <span className="text-[10px] mt-1">{categoryName(product.categoryId) || 'Product'}</span>
                       </div>
                     )}
                   </div>
-                  <p className="font-semibold text-slate-800 dark:text-white text-sm leading-tight line-clamp-2 mb-1">
+                  <p className="font-semibold text-slate-800 dark:text-white text-sm leading-tight line-clamp-2 mb-1 min-h-[2.5rem]">
                     {product.name}
                   </p>
-                  <p className="text-emerald-600 dark:text-emerald-400 font-extrabold text-base">
+                  <p className="text-emerald-600 dark:text-emerald-400 font-extrabold text-lg leading-none">
                     {formatCurrency(priceFor(product))}
                   </p>
-                  <div className="flex items-center justify-between mt-1.5 gap-1">
+                  <div className="flex items-center justify-between mt-2 gap-1">
                     <span className="text-[11px] text-slate-400 truncate">{categoryName(product.categoryId) || 'General'}</span>
                     <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${badge.cls}`}>
                       {badge.label}
@@ -647,7 +634,7 @@ export const PointOfSale: React.FC = () => {
                       <Minus size={14} />
                     </button>
                     <QuantityInput
-                      value={item.quantity}
+                      value={snapQty(item.quantity)}
                       onChange={(val) => setQuantityDirectly(item.product.id, val.toString())}
                       min={0.0001}
                       max={getStock(item.product.id)}
@@ -997,7 +984,7 @@ export const PointOfSale: React.FC = () => {
                       </div>
                       <div className="flex justify-between text-slate-500">
                         <span>
-                          {item.quantity} x {formatCurrency(item.unitPrice)}
+                          {formatQuantity(item.quantity)} x {formatCurrency(item.unitPrice)}
                         </span>
                         <span>{formatCurrency(item.total)}</span>
                       </div>

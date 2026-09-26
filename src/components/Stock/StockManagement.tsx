@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Search, Edit2, AlertTriangle } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { formatCurrency } from '../../data/seedData';
+import { formatCurrency, formatQuantity } from '../../data/seedData';
 import { ProductThumb } from '../ui/ProductThumb';
 import { FormError } from '../ui/FormError';
 
@@ -177,14 +177,14 @@ export const StockManagement: React.FC = () => {
                                 : 'text-emerald-600 dark:text-emerald-400'
                             }`}
                           >
-                            {qty}
+                            {formatQuantity(qty)}
                             <Edit2 size={12} />
                           </button>
                         </td>
                       );
                     })}
                     <td className="px-4 py-4 text-center font-medium text-slate-800 dark:text-white">
-                      {item.totalStock}
+                      {formatQuantity(item.totalStock)}
                     </td>
                     <td className="px-4 py-4 text-center text-slate-500">{item.product.minimumStock}</td>
                     <td className="px-4 py-4 text-right font-medium text-slate-800 dark:text-white">

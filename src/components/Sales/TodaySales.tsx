@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Eye, Printer, X, Receipt } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { formatCurrency } from '../../data/seedData';
+import { formatCurrency, formatQuantity } from '../../data/seedData';
 import { printReceipt } from '../../utils/printReceipt';
 
 const getPaymentMethodLabel = (method: string) => {
@@ -262,7 +262,7 @@ export const TodaySales: React.FC<{ onNavigate?: (page: string) => void }> = ({ 
                     return (
                       <div key={index} className="flex justify-between text-sm">
                         <span className="text-slate-600 dark:text-slate-400">
-                          {product?.name || 'Unknown'} × {item.quantity}
+                          {product?.name || 'Unknown'} × {formatQuantity(item.quantity)}
                         </span>
                         <span className="font-medium">{formatCurrency(item.total)}</span>
                       </div>

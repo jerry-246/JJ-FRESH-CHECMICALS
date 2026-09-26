@@ -3,7 +3,7 @@ import { FileSpreadsheet, FileText, Download, RefreshCw } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { api } from '../../services/api';
 import { reportError } from '../../utils/errorBus';
-import { formatCurrency } from '../../data/seedData';
+import { formatCurrency, formatQuantity } from '../../data/seedData';
 import { exportToExcel, exportToPDF, formatCurrencyExport, ReportData } from '../../utils/exportReports';
 
 export const Reports: React.FC = () => {
@@ -675,7 +675,7 @@ export const Reports: React.FC = () => {
                   <tr key={index}>
                     <td className="py-3 text-slate-500">{index + 1}</td>
                     <td className="py-3 text-slate-800 dark:text-white font-medium">{item.product}</td>
-                    <td className="py-3 text-right">{item.quantity}</td>
+                    <td className="py-3 text-right">{formatQuantity(item.quantity)}</td>
                     <td className="py-3 text-right">{formatCurrency(item.revenue)}</td>
                   </tr>
                 ))}

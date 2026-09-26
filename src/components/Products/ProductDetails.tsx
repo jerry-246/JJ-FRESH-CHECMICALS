@@ -9,7 +9,7 @@ import {
   CalendarClock,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { formatCurrency } from '../../data/seedData';
+import { formatCurrency, formatQuantity } from '../../data/seedData';
 import { Product } from '../../types';
 import { ProductThumb } from '../ui/ProductThumb';
 
@@ -167,7 +167,7 @@ export const ProductDetails: React.FC<Props> = ({ product, onClose, onEdit }) =>
                     ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
                     : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
                 }`}>
-                  {totalStock} unit(s) in stock
+                  {formatQuantity(totalStock)} unit(s) in stock
                 </span>
               </div>
             </div>
@@ -291,7 +291,7 @@ export const ProductDetails: React.FC<Props> = ({ product, onClose, onEdit }) =>
                           <td className="px-4 py-3 text-sm font-medium text-slate-800 dark:text-white">
                             {branchNameFor(r.branchId)}
                           </td>
-                          <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">{r.quantity}</td>
+                          <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">{formatQuantity(r.quantity)}</td>
                           <td className="px-4 py-3">
                             <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
                               out
@@ -354,7 +354,7 @@ export const ProductDetails: React.FC<Props> = ({ product, onClose, onEdit }) =>
                         <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 hidden sm:table-cell">
                           {branchNameFor(sale.branchId)}
                         </td>
-                        <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">{item.quantity}</td>
+                        <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">{formatQuantity(item.quantity)}</td>
                         <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">
                           {formatCurrency(item.unitPrice)}
                         </td>
@@ -412,7 +412,7 @@ export const ProductDetails: React.FC<Props> = ({ product, onClose, onEdit }) =>
                           </td>
                           <td className="px-4 py-3 text-sm font-medium">
                             <span className={delta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}>
-                              {delta >= 0 ? '+' : ''}{m.quantity}
+                              {delta >= 0 ? '+' : ''}{formatQuantity(m.quantity)}
                             </span>
                           </td>
                           <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 hidden sm:table-cell">

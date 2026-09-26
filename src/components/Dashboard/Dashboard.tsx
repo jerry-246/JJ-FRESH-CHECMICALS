@@ -23,7 +23,7 @@ import {
   Cell,
 } from 'recharts';
 import { useStore } from '../../store/useStore';
-import { formatCurrency } from '../../data/seedData';
+import { formatCurrency, formatQuantity } from '../../data/seedData';
 
 const COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444'];
 
@@ -636,7 +636,7 @@ export const Dashboard: React.FC<{ onNavigate?: (page: string) => void }> = ({ o
                     </span>
                   </div>
                   <span className="text-sm text-slate-500">
-                    {item.quantity} sold
+                    {formatQuantity(item.quantity)} sold
                   </span>
                 </div>
               ))

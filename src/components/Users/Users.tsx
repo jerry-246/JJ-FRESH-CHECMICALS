@@ -6,6 +6,7 @@ import { DEFAULT_SECURITY_QUESTION } from '../../data/seedData';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FormError } from '../ui/FormError';
+import { PERMISSIONS, Permission } from '../../utils/permissions';
 
 const SECURITY_QUESTIONS = [
   "Your mother's maiden name?",
@@ -33,7 +34,37 @@ export const Users: React.FC = () => {
     branchId: '',
     securityQuestion: DEFAULT_SECURITY_QUESTION,
     securityAnswer: '',
+    permissions: [] as string[],
   });
+
+  const permissionGroups = useMemo(() => {
+    const groups = new Map<string, { value: Permission; label: string }[]>();
+    PERMISSIONS.forEach((p) => {
+      const arr = groups.get(p.group) || [];
+      arr.push({ value: p.value, label: p.label });
+      groups.set(p.group, arr);
+    });
+    return Array.from(groups.entries());
+  }, []);
+
+  const togglePermission = (perm: Permission) => {
+    setFormData((f) => ({
+      ...f,
+      permissions: f.permissions.includes(perm)
+        ? f.permissions.filter((p) => p !== perm)
+        : [...f.permissions, perm],
+    }));
+  };
+
+  const toggleGroup = (perms: { value: Permission; label: string }[]) => {
+    const allSelected = perms.every((p) => formData.permissions.includes(p.value));
+    setFormData((f) => ({
+      ...f,
+      permissions: allSelected
+        ? f.permissions.filter((p) => !perms.some((g) => g.value === p))
+        : Array.from(new Set([...f.permissions, ...perms.map((p) => p.value)])),
+    }));
+  };
 
   const filteredUsers = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
@@ -59,6 +90,7 @@ export const Users: React.FC = () => {
         branchId: user.branchId || '',
         securityQuestion: user.securityQuestion || DEFAULT_SECURITY_QUESTION,
         securityAnswer: '',
+        permissions: user.permissions || [],
       });
     } else {
       setEditingUser(null);
@@ -72,6 +104,7 @@ export const Users: React.FC = () => {
         branchId: '',
         securityQuestion: DEFAULT_SECURITY_QUESTION,
         securityAnswer: '',
+        permissions: [],
       });
     }
     setShowModal(true);
@@ -137,6 +170,7 @@ export const Users: React.FC = () => {
         role: formData.role,
         branchId,
         securityQuestion: formData.securityQuestion,
+        permissions: formData.role === 'admin' ? [] : formData.permissions,
       };
       if (formData.password) {
         updates.password = formData.password;
@@ -159,6 +193,7 @@ export const Users: React.FC = () => {
         createdAt: new Date().toISOString(),
         securityQuestion: formData.securityQuestion,
         securityAnswer: formData.securityAnswer,
+        permissions: formData.role === 'admin' ? [] : formData.permissions,
       });
     }
     setShowModal(false);
@@ -340,7 +375,7 @@ export const Users: React.FC = () => {
       {/* Add/Edit Modal */}
       {showModal && (
         <div className="fixed inset-0 bg-black/50 z-50 overflow-y-auto flex items-start justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-md my-auto">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-2xl my-auto">
             <div className="p-6 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center justify-between">
                 <h3 className="text-xl font-semibold text-slate-800 dark:text-white">
@@ -444,6 +479,59 @@ export const Users: React.FC = () => {
                   <p className="text-xs text-slate-400 mt-1">Admins without an assigned branch oversee all branches.</p>
                 )}
               </div>
+              {formData.role === 'admin' ? (
+                <div className="rounded-lg bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 p-3">
+                  <p className="text-sm text-purple-700 dark:text-purple-300 flex items-center gap-2">
+                    <Shield size={16} />
+                    Admin accounts automatically have full access to every module.
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                    Permissions
+                    <span className="font-normal text-slate-400"> — grant or revoke this user's CRUD rights</span>
+                  </label>
+                  <div className="space-y-3 max-h-72 overflow-y-auto pr-1 rounded-lg border border-slate-200 dark:border-slate-600 p-3 bg-slate-50 dark:bg-slate-700/30">
+                    {permissionGroups.map(([group, perms]) => {
+                      const allSelected = perms.every((p) => formData.permissions.includes(p.value));
+                      return (
+                        <div key={group}>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                              {group}
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => toggleGroup(perms)}
+                              className={`text-xs px-2 py-0.5 rounded-full transition-colors ${
+                                allSelected
+                                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                                  : 'bg-slate-200 text-slate-600 dark:bg-slate-600 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-500'
+                              }`}
+                            >
+                              {allSelected ? 'Clear all' : 'Select all'}
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            {perms.map((perm) => (
+                              <label key={perm.value} className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300 cursor-pointer hover:bg-white dark:hover:bg-slate-700 rounded-lg p-1.5">
+                                <input
+                                  type="checkbox"
+                                  checked={formData.permissions.includes(perm.value)}
+                                  onChange={() => togglePermission(perm.value)}
+                                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-500 focus:ring-emerald-500"
+                                />
+                                <span>{perm.label}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Security Question *</label>
                 <select

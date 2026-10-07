@@ -6,6 +6,7 @@ import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { FormError } from '../ui/FormError';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { formatCurrency } from '../../data/seedData';
+import { can } from '../../utils/permissions';
 
 export const Suppliers: React.FC = () => {
   const { suppliers, products, branchStocks, branches, currentUser, addSupplier, updateSupplier, activateSupplier, deactivateSupplier, deleteSupplier, createStockRequest } = useStore();
@@ -24,6 +25,8 @@ export const Suppliers: React.FC = () => {
   });
 
   const isAdmin = currentUser?.role === 'admin';
+  const canManageSupplier = can(currentUser, 'suppliers.manage');
+  const canDeleteSupplier = can(currentUser, 'suppliers.delete');
   const userBranchId = currentUser?.branchId;
 
   // --- Supplier detail + resupply ---
@@ -215,7 +218,7 @@ export const Suppliers: React.FC = () => {
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Suppliers</h2>
           <p className="text-slate-500">{filteredSuppliers.length} suppliers</p>
         </div>
-        {isAdmin && (
+        {canManageSupplier && (
           <button
             onClick={() => openModal()}
             className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors self-start sm:self-auto"
@@ -248,7 +251,7 @@ export const Suppliers: React.FC = () => {
                   <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase hidden sm:table-cell">Phone</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase hidden md:table-cell">Email</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase hidden lg:table-cell">Address</th>
-                  {isAdmin && (
+                  {canManageSupplier && (
                     <th className="px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Actions</th>
                   )}
                 </tr>
@@ -281,7 +284,7 @@ export const Suppliers: React.FC = () => {
                     <td className="px-4 py-4 text-slate-600 dark:text-slate-400 hidden sm:table-cell">{supplier.phone}</td>
                     <td className="px-4 py-4 text-slate-600 dark:text-slate-400 hidden md:table-cell">{supplier.email}</td>
                     <td className="px-4 py-4 text-slate-600 dark:text-slate-400 hidden lg:table-cell max-w-xs truncate">{supplier.address}</td>
-                    {isAdmin && (
+                    {canManageSupplier && (
                       <td className="px-4 py-4 text-right">
                         <div className="flex items-center justify-end gap-1">
                           <button
@@ -305,13 +308,15 @@ export const Suppliers: React.FC = () => {
                           >
                             <Power size={16} />
                           </button>
-                          <button
-                            onClick={() => setConfirmAction({ type: 'delete', supplier })}
-                            title="Delete supplier"
-                            className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
-                          >
-                            <Trash2 size={16} />
-                          </button>
+                          {canDeleteSupplier && (
+                            <button
+                              onClick={() => setConfirmAction({ type: 'delete', supplier })}
+                              title="Delete supplier"
+                              className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     )}
@@ -358,7 +363,7 @@ export const Suppliers: React.FC = () => {
                   <p className="text-sm text-slate-500">Contact: {supplier.contactPerson}</p>
                 </div>
               </div>
-              {isAdmin && (
+              {canManageSupplier && (
                 <div className="flex items-center gap-1">
                   <button
                     onClick={() => openModal(supplier)}
@@ -374,13 +379,15 @@ export const Suppliers: React.FC = () => {
                   >
                     <Power size={16} />
                   </button>
-                  <button
-                    onClick={() => setConfirmAction({ type: 'delete', supplier })}
-                    title="Delete supplier"
-                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
-                  >
-                    <Trash2 size={16} />
-                  </button>
+                  {canDeleteSupplier && (
+                    <button
+                      onClick={() => setConfirmAction({ type: 'delete', supplier })}
+                      title="Delete supplier"
+                      className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -406,7 +413,7 @@ export const Suppliers: React.FC = () => {
                 <Eye size={14} />
                 Products &amp; Stock
               </button>
-              {isAdmin && (
+              {canManageSupplier && (
                 <button
                   onClick={() => openResupply(supplier)}
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 rounded-lg text-xs font-medium transition-colors"
@@ -570,7 +577,7 @@ export const Suppliers: React.FC = () => {
                 </div>
               )}
 
-              {isAdmin && (
+              {canManageSupplier && (
                 <div className="mt-5 flex justify-end">
                   <button
                     onClick={() => {

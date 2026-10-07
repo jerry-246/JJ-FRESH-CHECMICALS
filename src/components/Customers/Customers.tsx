@@ -6,6 +6,7 @@ import { Customer } from '../../types';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { FormError } from '../ui/FormError';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { can } from '../../utils/permissions';
 
 export const Customers: React.FC = () => {
   const { customers, sales, creditSales, currentUser, addCustomer, updateCustomer, activateCustomer, deactivateCustomer, deleteCustomer } = useStore();
@@ -22,7 +23,8 @@ export const Customers: React.FC = () => {
     address: '',
   });
 
-  const isAdmin = currentUser?.role === 'admin';
+  const canManageCustomer = can(currentUser, 'customers.manage');
+  const canDeleteCustomer = can(currentUser, 'customers.delete');
 
   // Dynamically calculate each customer's credit balance and total purchases
   // from actual sales and credit records (not from stored fields)
@@ -148,13 +150,15 @@ export const Customers: React.FC = () => {
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Customers</h2>
           <p className="text-slate-500">{filteredCustomers.length} customers</p>
         </div>
-        <button
-          onClick={() => openModal()}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors self-start sm:self-auto"
-        >
-          <Plus size={18} />
-          Add Customer
-        </button>
+        {canManageCustomer && (
+          <button
+            onClick={() => openModal()}
+            className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors self-start sm:self-auto"
+          >
+            <Plus size={18} />
+            Add Customer
+          </button>
+        )}
       </div>
 
       {/* Search + View Toggle */}
@@ -212,14 +216,16 @@ export const Customers: React.FC = () => {
                     </td>
                     <td className="px-4 py-4 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <button
-                          onClick={() => openModal(customer)}
-                          title="Edit customer"
-                          className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
-                        >
-                          <Edit2 size={16} />
-                        </button>
-                        {isAdmin && (
+                        {canManageCustomer && (
+                          <button
+                            onClick={() => openModal(customer)}
+                            title="Edit customer"
+                            className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                          >
+                            <Edit2 size={16} />
+                          </button>
+                        )}
+                        {canManageCustomer && (
                           <>
                             <button
                               onClick={() => setConfirmAction({ type: customer.isActive ? 'deactivate' : 'activate', customer })}
@@ -228,13 +234,15 @@ export const Customers: React.FC = () => {
                             >
                               <Power size={16} />
                             </button>
-                            <button
-                              onClick={() => setConfirmAction({ type: 'delete', customer })}
-                              title="Delete customer"
-                              className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
-                            >
-                              <Trash2 size={16} />
-                            </button>
+                            {canDeleteCustomer && (
+                              <button
+                                onClick={() => setConfirmAction({ type: 'delete', customer })}
+                                title="Delete customer"
+                                className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            )}
                           </>
                         )}
                       </div>
@@ -283,14 +291,16 @@ export const Customers: React.FC = () => {
                 </div>
               </div>
               <div className="flex items-center gap-1">
-                <button
-                  onClick={() => openModal(customer)}
-                  title="Edit customer"
-                  className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
-                >
-                  <Edit2 size={16} />
-                </button>
-                {isAdmin && (
+                {canManageCustomer && (
+                  <button
+                    onClick={() => openModal(customer)}
+                    title="Edit customer"
+                    className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                  >
+                    <Edit2 size={16} />
+                  </button>
+                )}
+                {canManageCustomer && (
                   <>
                     <button
                       onClick={() => setConfirmAction({ type: customer.isActive ? 'deactivate' : 'activate', customer })}
@@ -299,13 +309,15 @@ export const Customers: React.FC = () => {
                     >
                       <Power size={16} />
                     </button>
-                    <button
-                      onClick={() => setConfirmAction({ type: 'delete', customer })}
-                      title="Delete customer"
-                      className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    {canDeleteCustomer && (
+                      <button
+                        onClick={() => setConfirmAction({ type: 'delete', customer })}
+                        title="Delete customer"
+                        className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </>
                 )}
               </div>

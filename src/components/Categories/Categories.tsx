@@ -7,6 +7,7 @@ import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ProductThumb } from '../ui/ProductThumb';
 import { FormError } from '../ui/FormError';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { can } from '../../utils/permissions';
 
 export const Categories: React.FC = () => {
   const { categories, products, branchStocks, currentUser, addCategory, updateCategory, activateCategory, deactivateCategory, deleteCategory } = useStore();
@@ -20,7 +21,7 @@ export const Categories: React.FC = () => {
   const [error, setError] = useState('');
   const [confirmAction, setConfirmAction] = useState<{ type: 'deactivate' | 'activate' | 'delete'; category: Category } | null>(null);
 
-  const isAdmin = currentUser?.role === 'admin';
+  const canManageCategory = can(currentUser, 'categories.manage');
 
   const getProductCount = (categoryId: string) => {
     return products.filter((p) => p.categoryId === categoryId).length;
@@ -151,7 +152,7 @@ export const Categories: React.FC = () => {
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Categories</h2>
           <p className="text-slate-500">{filteredCategories.length} categories</p>
         </div>
-        {isAdmin && (
+        {canManageCategory && (
           <button
             onClick={() => openModal()}
             className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors self-start sm:self-auto"
@@ -270,7 +271,7 @@ export const Categories: React.FC = () => {
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Category</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase hidden sm:table-cell">Description</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Products</th>
-                {isAdmin && (
+                {canManageCategory && (
                   <th className="px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase">Actions</th>
                 )}
               </tr>
@@ -301,7 +302,7 @@ export const Categories: React.FC = () => {
                     {category.description || '-'}
                   </td>
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-400">{getProductCount(category.id)}</td>
-                  {isAdmin && (
+                  {canManageCategory && (
                     <td className="px-4 py-4 text-right">
                       <div className="flex items-center justify-end gap-1">
                         <button
@@ -370,7 +371,7 @@ export const Categories: React.FC = () => {
                   <p className="text-sm text-slate-500">{getProductCount(category.id)} products</p>
                 </div>
               </div>
-              {isAdmin && (
+              {canManageCategory && (
                 <div className="flex items-center gap-1">
                   <button
                     onClick={(e) => { e.stopPropagation(); openModal(category); }}

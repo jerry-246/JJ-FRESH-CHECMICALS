@@ -5,6 +5,7 @@ import { formatCurrency, formatQuantity } from '../../data/seedData';
 import { printReceipt } from '../../utils/printReceipt';
 import { ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { can } from '../../utils/permissions';
 
 export const SalesHistory: React.FC = () => {
   const { sales, branches, currentUser, products, customers, settings, getUserById, deleteSale } = useStore();
@@ -18,6 +19,7 @@ export const SalesHistory: React.FC = () => {
 
   const userBranchId = currentUser?.branchId;
   const isAdmin = currentUser?.role === 'admin';
+  const canDeleteSale = can(currentUser, 'sales.delete');
 
   const filteredSales = useMemo(() => {
     return sales
@@ -236,13 +238,15 @@ export const SalesHistory: React.FC = () => {
                     >
                       <Printer size={16} />
                     </button>
-                    <button
-                      onClick={() => setConfirmDeleteSale(sale)}
-                      className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
-                      title="Delete sale"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    {canDeleteSale && (
+                      <button
+                        onClick={() => setConfirmDeleteSale(sale)}
+                        className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                        title="Delete sale"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -335,13 +339,15 @@ export const SalesHistory: React.FC = () => {
                         >
                           <Printer size={16} />
                         </button>
-                        <button
-                          onClick={() => setConfirmDeleteSale(sale)}
-                          title="Delete sale"
-                          className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        {canDeleteSale && (
+                          <button
+                            onClick={() => setConfirmDeleteSale(sale)}
+                            title="Delete sale"
+                            className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -450,13 +456,15 @@ export const SalesHistory: React.FC = () => {
 
             {/* Modal Actions */}
             <div className="p-4 border-t border-slate-200 dark:border-slate-700 flex gap-3 sticky bottom-0 bg-white dark:bg-slate-800">
-              <button
-                onClick={() => setConfirmDeleteSale(selectedSale)}
-                className="px-4 py-2.5 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 rounded-lg flex items-center justify-center gap-2 text-sm font-medium transition-colors"
-              >
-                <Trash2 size={16} />
-                Delete
-              </button>
+              {canDeleteSale && (
+                <button
+                  onClick={() => setConfirmDeleteSale(selectedSale)}
+                  className="px-4 py-2.5 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 rounded-lg flex items-center justify-center gap-2 text-sm font-medium transition-colors"
+                >
+                  <Trash2 size={16} />
+                  Delete
+                </button>
+              )}
               <button
                 onClick={() => handlePrintReceipt(selectedSale)}
                 className="flex-1 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg flex items-center justify-center gap-2 text-sm font-medium transition-colors"

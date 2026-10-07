@@ -1086,16 +1086,41 @@ export const useStore = create<POSState>()((set, get) => ({
   },
 
   deleteSale: (saleId) => {
-    const { sales, addAuditLog, currentUser, creditSales } = get();
+    const { sales, addAuditLog, currentUser, creditSales, updateBranchStock } = get();
     const sale = sales.find((s) => s.id === saleId);
     if (!sale) return;
+
+    // Restore stock for every sold item (unless the sale was already returned).
+    if (!sale.isReturned) {
+      sale.items.forEach((item) => {
+        updateBranchStock(
+          item.productId,
+          sale.branchId,
+          item.quantity,
+          'return',
+          `Sale ${sale.invoiceNumber} deleted - stock restored`
+        );
+      });
+    }
+
+    // Reverse the customer total that was incremented at sale time.
+    if (sale.customerId) {
+      set((state) => ({
+        customers: state.customers.map((c) =>
+          c.id === sale.customerId
+            ? { ...c, totalPurchases: Math.max(0, c.totalPurchases - sale.totalAmount) }
+            : c
+        ),
+      }));
+    }
+
     set((state) => ({ sales: state.sales.filter((s) => s.id !== saleId) }));
-    notifySuccess(`Sale ${sale.invoiceNumber} deleted from history.`, 'Sales');
+    notifySuccess(`Sale ${sale.invoiceNumber} deleted and stock restored.`, 'Sales');
     addAuditLog({
       id: `log-${Date.now()}`,
       action: 'sale_deleted',
       module: 'sales',
-      description: `Deleted sale ${sale.invoiceNumber} (${sale.totalAmount.toLocaleString()}) from history`,
+      description: `Deleted sale ${sale.invoiceNumber} (${sale.totalAmount.toLocaleString()}) from history and restored stock`,
       userId: currentUser?.id || 'system',
       branchId: sale.branchId,
       createdAt: new Date().toISOString(),

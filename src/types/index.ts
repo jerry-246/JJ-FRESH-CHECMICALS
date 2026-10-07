@@ -15,6 +15,8 @@ export interface User {
   role: UserRole;
   branchId: string | null; // null for admin
   isActive: boolean;
+  /** Fine-grained CRUD rights (admin implicitly has all). */
+  permissions?: string[];
   createdAt: string;
   lastLogin?: string;
   avatar?: string;

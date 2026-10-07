@@ -24,6 +24,7 @@ import {
   Store,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { PAGE_PERMISSIONS, can } from '../../utils/permissions';
 
 interface SidebarProps {
   activePage: string;
@@ -36,32 +37,31 @@ interface NavItem {
   id: string;
   label: string;
   icon: React.ReactNode;
-  adminOnly?: boolean;
 }
 
 const navItems: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={20} /> },
   { id: 'pos', label: 'Point of Sale', icon: <ShoppingCart size={20} /> },
-  { id: 'quick-sales', label: 'Quick Sale Buttons', icon: <Zap size={20} />, adminOnly: true },
+  { id: 'quick-sales', label: 'Quick Sale Buttons', icon: <Zap size={20} /> },
   { id: 'products', label: 'Products', icon: <Package size={20} /> },
-  { id: 'branches', label: 'Branches', icon: <Store size={20} />, adminOnly: true },
+  { id: 'branches', label: 'Branches', icon: <Store size={20} /> },
   { id: 'categories', label: 'Categories', icon: <FolderTree size={20} /> },
   { id: 'suppliers', label: 'Suppliers', icon: <Truck size={20} /> },
   { id: 'customers', label: 'Customers', icon: <Users size={20} /> },
-  { id: 'stock', label: 'Stock Management', icon: <Warehouse size={20} />, adminOnly: true },
+  { id: 'stock', label: 'Stock Management', icon: <Warehouse size={20} /> },
   { id: 'stock-request', label: 'Request Stock', icon: <Package size={20} /> },
-  { id: 'stock-approval', label: 'Stock Approval (HQ)', icon: <CheckCircle size={20} />, adminOnly: true },
-  { id: 'capital', label: 'Capital & Account', icon: <Wallet size={20} />, adminOnly: true },
-  { id: 'transfers', label: 'Stock Transfers', icon: <ArrowLeftRight size={20} />, adminOnly: true },
+  { id: 'stock-approval', label: 'Stock Approval (HQ)', icon: <CheckCircle size={20} /> },
+  { id: 'capital', label: 'Capital & Account', icon: <Wallet size={20} /> },
+  { id: 'transfers', label: 'Stock Transfers', icon: <ArrowLeftRight size={20} /> },
   { id: 'sales', label: 'Sales History', icon: <BarChart3 size={20} /> },
   { id: 'expenses', label: 'Expenses', icon: <Receipt size={20} /> },
-  { id: 'credits', label: 'Credit Sales', icon: <CreditCard size={20} />, adminOnly: true },
-  { id: 'cash-credits', label: 'Cash Credits', icon: <HandCoins size={20} />, adminOnly: true },
-  { id: 'reports', label: 'Reports', icon: <BarChart3 size={20} />, adminOnly: true },
+  { id: 'credits', label: 'Credit Sales', icon: <CreditCard size={20} /> },
+  { id: 'cash-credits', label: 'Cash Credits', icon: <HandCoins size={20} /> },
+  { id: 'reports', label: 'Reports', icon: <BarChart3 size={20} /> },
   { id: 'notifications', label: 'Notifications', icon: <Bell size={20} /> },
-  { id: 'users', label: 'Users', icon: <UserCircle size={20} />, adminOnly: true },
-  { id: 'audit', label: 'Audit Trail', icon: <History size={20} />, adminOnly: true },
-  { id: 'settings', label: 'Settings', icon: <Settings size={20} />, adminOnly: true },
+  { id: 'users', label: 'Users', icon: <UserCircle size={20} /> },
+  { id: 'audit', label: 'Audit Trail', icon: <History size={20} /> },
+  { id: 'settings', label: 'Settings', icon: <Settings size={20} /> },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -71,11 +71,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onClose,
 }) => {
   const { currentUser, logout, getUnreadNotificationCount, settings } = useStore();
-  const isAdmin = currentUser?.role === 'admin';
   const unreadCount = getUnreadNotificationCount();
 
   const filteredItems = navItems.filter(
-    (item) => !item.adminOnly || isAdmin
+    (item) => !PAGE_PERMISSIONS[item.id] || can(currentUser, PAGE_PERMISSIONS[item.id])
   );
 
   const handleLogout = () => {

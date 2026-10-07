@@ -12,6 +12,7 @@ import { useStore } from '../../store/useStore';
 import { formatCurrency, formatQuantity } from '../../data/seedData';
 import { Product } from '../../types';
 import { ProductThumb } from '../ui/ProductThumb';
+import { can } from '../../utils/permissions';
 
 interface Props {
   product: Product | null;
@@ -35,7 +36,7 @@ export const ProductDetails: React.FC<Props> = ({ product, onClose, onEdit }) =>
 
   if (!product) return null;
 
-  const isAdmin = currentUser?.role === 'admin';
+  const canManage = can(currentUser, 'products.manage');
   const category = categories.find((c) => c.id === product.categoryId);
   const supplier = suppliers.find((s) => s.id === product.supplierId);
 
@@ -444,7 +445,7 @@ export const ProductDetails: React.FC<Props> = ({ product, onClose, onEdit }) =>
         </div>
 
         {/* Footer */}
-        {isAdmin && (
+        {canManage && (
           <div className="p-5 border-t border-slate-200 dark:border-slate-700 flex justify-end">
             <button
               onClick={() => onEdit(product)}

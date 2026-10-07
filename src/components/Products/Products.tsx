@@ -20,6 +20,7 @@ import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ProductThumb } from '../ui/ProductThumb';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { ProductDetails } from './ProductDetails';
+import { can } from '../../utils/permissions';
 
 export const Products: React.FC = () => {
   const {
@@ -51,7 +52,8 @@ export const Products: React.FC = () => {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [branchPrices, setBranchPrices] = useState<Record<string, { selling: string; buying: string }>>({});
 
-  const isAdmin = currentUser?.role === 'admin';
+  const canManage = can(currentUser, 'products.manage');
+  const canDeleteProducts = can(currentUser, 'products.delete');
 
   // Form state
   const [formData, setFormData] = useState({
@@ -337,7 +339,7 @@ export const Products: React.FC = () => {
                   {stock} units
                 </span>
               </div>
-              {isAdmin && (
+              {canManage && (
                 <div
                   className="flex items-center justify-end gap-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-700"
                   onClick={(e) => e.stopPropagation()}
@@ -365,13 +367,15 @@ export const Products: React.FC = () => {
                       >
                         <CheckCircle2 size={14} />
                       </button>
-                      <button
-                        onClick={() => setConfirmDeleteId(product.id)}
-                        className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                        title="Delete permanently"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      {canDeleteProducts && (
+                        <button
+                          onClick={() => setConfirmDeleteId(product.id)}
+                          className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                          title="Delete permanently"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -395,7 +399,7 @@ export const Products: React.FC = () => {
             {filteredProducts.length} products found
           </p>
         </div>
-        {isAdmin && (
+        {canManage && (
           <button
             onClick={() => openModal()}
             className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors self-start sm:self-auto"
@@ -472,7 +476,7 @@ export const Products: React.FC = () => {
                   <th className="px-3 md:px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider hidden sm:table-cell">
                     Status
                   </th>
-                  {isAdmin && (
+                  {canManage && (
                     <th className="px-3 md:px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wider">
                       Actions
                     </th>
@@ -553,7 +557,7 @@ export const Products: React.FC = () => {
                           {product.isActive ? 'Active' : 'Inactive'}
                         </span>
                       </td>
-                      {isAdmin && (
+                      {canManage && (
                         <td className="px-3 md:px-4 py-4 text-right">
                           <div
                             className="flex items-center justify-end gap-2"
@@ -582,13 +586,15 @@ export const Products: React.FC = () => {
                                 >
                                   <CheckCircle2 size={16} />
                                 </button>
-                                <button
-                                  onClick={() => setConfirmDeleteId(product.id)}
-                                  className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                                  title="Delete permanently"
-                                >
-                                  <Trash2 size={16} />
-                                </button>
+                                {canDeleteProducts && (
+                                  <button
+                                    onClick={() => setConfirmDeleteId(product.id)}
+                                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                                    title="Delete permanently"
+                                  >
+                                    <Trash2 size={16} />
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>
@@ -782,7 +788,7 @@ export const Products: React.FC = () => {
                     className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
                   />
                 </div>
-                {isAdmin && (
+                {canManage && (
                   <div className="md:col-span-2">
                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                       Prices by Branch (leave blank to use the default prices above)

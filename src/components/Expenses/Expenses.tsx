@@ -5,6 +5,7 @@ import { formatCurrency } from '../../data/seedData';
 import { Expense } from '../../types';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { can } from '../../utils/permissions';
 
 export const Expenses: React.FC = () => {
   const { expenses, branches, currentUser, addExpense, updateExpense, deleteExpense } = useStore();
@@ -28,6 +29,7 @@ export const Expenses: React.FC = () => {
   ];
 
   const isAdmin = currentUser?.role === 'admin';
+  const canManageExpense = can(currentUser, 'expenses.manage');
 
   const filteredExpenses = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
@@ -100,13 +102,15 @@ export const Expenses: React.FC = () => {
           <h2 className="text-xl md:text-2xl font-bold text-slate-800 dark:text-white">Expenses</h2>
           <p className="text-slate-500 text-sm">{filteredExpenses.length} expenses recorded</p>
         </div>
-        <button
-          onClick={() => openModal()}
-          className="flex items-center justify-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors"
-        >
-          <Plus size={18} />
-          Add Expense
-        </button>
+        {canManageExpense && (
+          <button
+            onClick={() => openModal()}
+            className="flex items-center justify-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-colors"
+          >
+            <Plus size={18} />
+            Add Expense
+          </button>
+        )}
       </div>
 
       {/* Summary Cards */}
@@ -176,18 +180,22 @@ export const Expenses: React.FC = () => {
                   <span className="font-bold text-red-600">{formatCurrency(expense.amount)}</span>
                 </div>
                 <div className="flex items-center justify-end gap-1 mt-2">
-                  <button
-                    onClick={() => openModal(expense)}
-                    className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
-                  >
-                    <Edit2 size={14} />
-                  </button>
-                  <button
-                    onClick={() => setConfirmDeleteId(expense.id)}
-                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  {canManageExpense && (
+                    <button
+                      onClick={() => openModal(expense)}
+                      className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                    >
+                      <Edit2 size={14} />
+                    </button>
+                  )}
+                  {canManageExpense && (
+                    <button
+                      onClick={() => setConfirmDeleteId(expense.id)}
+                      className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -233,20 +241,22 @@ export const Expenses: React.FC = () => {
                       {formatCurrency(expense.amount)}
                     </td>
                     <td className="px-3 md:px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          onClick={() => openModal(expense)}
-                          className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
-                        >
-                          <Edit2 size={14} />
-                        </button>
-                        <button
-                          onClick={() => setConfirmDeleteId(expense.id)}
-                          className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
+                      {canManageExpense && (
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => openModal(expense)}
+                            className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg"
+                          >
+                            <Edit2 size={14} />
+                          </button>
+                          <button
+                            onClick={() => setConfirmDeleteId(expense.id)}
+                            className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );

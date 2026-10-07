@@ -30,21 +30,7 @@ import { QuickSalesManager } from './components/QuickSales/QuickSalesManager';
 import { CashCredits } from './components/CashCredits/CashCredits';
 import { Branches } from './components/Branches/Branches';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
-
-const ADMIN_PAGES = new Set([
-  'stock',
-  'stock-approval',
-  'quick-sales',
-  'capital',
-  'transfers',
-  'credits',
-  'cash-credits',
-  'reports',
-  'users',
-  'branches',
-  'audit',
-  'settings',
-]);
+import { can, PAGE_PERMISSIONS } from './utils/permissions';
 
 const AccessDenied: React.FC<{ onHome: () => void }> = ({ onHome }) => (
   <div className="min-h-[60vh] flex flex-col items-center justify-center text-center gap-3">
@@ -53,7 +39,7 @@ const AccessDenied: React.FC<{ onHome: () => void }> = ({ onHome }) => (
     </div>
     <h2 className="text-xl font-semibold text-slate-800 dark:text-white">Access Denied</h2>
     <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm">
-      This section is restricted to administrators only. Please contact your administrator if you need access.
+      You don't have permission to access this section. Please contact your administrator if you need access.
     </p>
     <button
       onClick={onHome}
@@ -95,10 +81,9 @@ function App() {
     );
   }
 
-  const isAdmin = currentUser?.role === 'admin';
-
   const renderPage = () => {
-    if (!isAdmin && ADMIN_PAGES.has(activePage)) {
+    const pagePerm = PAGE_PERMISSIONS[activePage];
+    if (pagePerm && !can(currentUser, pagePerm)) {
       return <AccessDenied onHome={() => setActivePage('dashboard')} />;
     }
     switch (activePage) {

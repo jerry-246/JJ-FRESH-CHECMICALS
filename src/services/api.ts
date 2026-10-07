@@ -170,6 +170,7 @@ const userToDb = (u: User, passwordHash?: string, answerHash?: string) => {
     last_login: u.lastLogin || null,
     avatar: u.avatar || null,
     security_question: u.securityQuestion || null,
+    permissions: u.permissions && u.permissions.length ? u.permissions : null,
   };
   // Only send the hash when it should be updated, never unintentionally wipe it.
   if (passwordHash !== undefined) row.password_hash = passwordHash;
@@ -191,6 +192,7 @@ const userFromDb = (u: any): User => ({
   lastLogin: u.last_login || undefined,
   avatar: u.avatar || undefined,
   securityQuestion: u.security_question || undefined,
+  permissions: Array.isArray(u.permissions) ? u.permissions.filter((p: unknown) => typeof p === 'string') : undefined,
 });
 
 const branchToDb = (b: Branch) => ({ id: b.id, name: b.name, address: b.address, phone: b.phone, email: b.email, manager: b.manager, is_active: b.isActive, created_at: b.createdAt });
@@ -429,6 +431,7 @@ export const api = {
     if (changes.role !== undefined) row.role = changes.role;
     if (changes.branchId !== undefined) row.branch_id = changes.branchId || null;
     if (changes.isActive !== undefined) row.is_active = changes.isActive;
+    if (changes.permissions !== undefined) row.permissions = changes.permissions && changes.permissions.length ? changes.permissions : null;
     if (changes.securityQuestion !== undefined) row.security_question = changes.securityQuestion || null;
     if (changes.password !== undefined) row.password_hash = await sha256Hex(changes.password);
     if (changes.securityAnswer !== undefined) row.security_answer_hash = await sha256Hex(changes.securityAnswer);

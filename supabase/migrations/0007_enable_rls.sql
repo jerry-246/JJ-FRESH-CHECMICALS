@@ -22,8 +22,9 @@ begin
     where schemaname = 'public'
   loop
     execute format('alter table public.%I enable row level security;', t);
+    execute format('drop policy if exists %I on public.%I;', 'p_' || t || '_full_access', t);
     execute format(
-      'create policy if not exists %I on public.%I for all to anon, authenticated using (true) with check (true);',
+      'create policy %I on public.%I for all to anon, authenticated using (true) with check (true);',
       'p_' || t || '_full_access',
       t
     );

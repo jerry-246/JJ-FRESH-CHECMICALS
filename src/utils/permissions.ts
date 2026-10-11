@@ -19,7 +19,8 @@ export type Permission =
   | 'branches.manage'
   | 'settings.manage'
   | 'reports.view'
-  | 'audit.view';
+  | 'audit.view'
+  | 'notifications.delete';
 
 export const PERMISSIONS: { value: Permission; label: string; group: string }[] = [
   { value: 'products.manage', label: 'Create / edit products & branch prices', group: 'Products' },
@@ -41,6 +42,7 @@ export const PERMISSIONS: { value: Permission; label: string; group: string }[] 
   { value: 'settings.manage', label: 'Settings & quick-sale buttons', group: 'Admin' },
   { value: 'reports.view', label: 'View reports', group: 'Admin' },
   { value: 'audit.view', label: 'View audit trail', group: 'Admin' },
+  { value: 'notifications.delete', label: 'Delete notifications', group: 'Notifications' },
 ];
 
 export const PAGE_PERMISSIONS: Record<string, Permission> = {

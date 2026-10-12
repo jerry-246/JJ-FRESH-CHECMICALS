@@ -42,7 +42,6 @@ export const PointOfSale: React.FC = () => {
     addAuditLog,
     addCreditSale,
     quickSaleButtons,
-    executeQuickSale,
     settings,
   } = useStore();
 
@@ -132,13 +131,47 @@ export const PointOfSale: React.FC = () => {
   };
 
   const handleQuickSale = (qb: QuickSaleButton) => {
-    const result = executeQuickSale(qb, activeBranchId, currentUser?.id || '');
-    setToast({ ok: result.ok, message: result.ok ? `${result.message} (${formatCurrency(result.sale!.totalAmount)})` : result.message });
-    if (result.sale) {
-      // Show the receipt for the quick sale too, so it can be printed
-      setLastSale(result.sale);
-      setShowReceiptModal(true);
+    const items = qb.items
+      .map((i) => {
+        const product = products.find((p) => p.id === i.productId);
+        if (!product || !product.isActive) return null;
+        return { product, qty: i.quantity, stock: getStock(i.productId) };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    if (items.length === 0) {
+      setToast({ ok: false, message: `Products in "${qb.label}" are unavailable.` });
+      window.setTimeout(() => setToast(null), 3500);
+      return;
     }
+
+    const unmet = items.find((i) => i.stock <= 0);
+    if (unmet) {
+      setToast({ ok: false, message: `${unmet.product.name} is out of stock.` });
+      window.setTimeout(() => setToast(null), 3500);
+      return;
+    }
+
+    setCart((prev) => {
+      const next = [...prev];
+      for (const i of items) {
+        const line: CartItem = {
+          product: i.product,
+          quantity: i.qty,
+          discount: 0,
+          unitPrice: priceFor(i.product),
+        };
+        const existing = next.find((item) => item.product.id === i.product.id);
+        if (existing) {
+          existing.quantity = parseFloat(Math.min(existing.quantity + line.quantity, i.stock).toFixed(4));
+        } else {
+          next.push(line);
+        }
+      }
+      return next;
+    });
+
+    setToast({ ok: true, message: `${qb.label} added to cart. Add more items, then pay.` });
     window.setTimeout(() => setToast(null), 3500);
   };
 
@@ -232,13 +265,17 @@ export const PointOfSale: React.FC = () => {
     const stock = getStock(productId);
     // Allow empty input while typing - don't update if not a valid number yet
     if (value === '' || value === '.') return;
-    const newQuantity = parseFloat(value);
-    if (isNaN(newQuantity) || newQuantity <= 0) return;
-    if (newQuantity > stock) return;
+    const additional = parseFloat(value);
+    if (isNaN(additional) || additional <= 0) return;
     setCart(
       cart.map((item) =>
         item.product.id === productId
-          ? { ...item, quantity: parseFloat(newQuantity.toFixed(4)) }
+          ? {
+              ...item,
+              quantity: parseFloat(
+                Math.min(item.quantity + additional, stock).toFixed(4)
+              ),
+            }
           : item
       )
     );
@@ -467,12 +504,12 @@ export const PointOfSale: React.FC = () => {
           )}
         </div>
 
-        {/* Quick Sale Buttons — one tap = instant sale (stock deducted + history logged) */}
+        {/* Quick Sale Buttons — one tap adds the pack to the cart, then the cashier pays */}
         {visibleQuickButtons.length > 0 && (
           <div className="bg-white dark:bg-slate-800 rounded-xl px-3 py-2 shadow-sm border border-slate-200 dark:border-slate-700 mb-3 flex items-center gap-2 overflow-x-auto">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1.5 shrink-0 pr-1">
               <Zap size={13} className="text-amber-500" />
-              Quick Sale
+              Quick Add
               {isAdmin && (
                 <span className="text-[10px] font-medium normal-case tracking-normal text-slate-400">
                   manage in buttons screen
@@ -485,7 +522,7 @@ export const PointOfSale: React.FC = () => {
                   key={qb.id}
                   onClick={() => handleQuickSale(qb)}
                   className={`${QUICK_COLORS[qb.color] || QUICK_COLORS.emerald} text-white rounded-lg px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap shadow-sm transition-all flex items-center gap-1.5`}
-                  title={`Instantly sell: ${qb.items.map((i) => `${products.find((p) => p.id === i.productId)?.name || ''} × ${formatQuantity(i.quantity)}`).join(', ')}`}
+                  title={`Add to cart: ${qb.items.map((i) => `${products.find((p) => p.id === i.productId)?.name || ''} × ${formatQuantity(i.quantity)}`).join(', ')}`}
                 >
                   <Zap size={13} />
                   {qb.label}

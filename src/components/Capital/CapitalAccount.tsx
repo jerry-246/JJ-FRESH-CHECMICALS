@@ -102,7 +102,8 @@ export const CapitalAccount: React.FC = () => {
       const cashInHand = systemCashInHand + cashAdjustment;
       const cashCreditsOut = getCashCreditsOut(branch.id);
       const openingBalance = account?.openingBalance || 0;
-      const currentBalance = openingBalance + totalSales - totalExpenses;
+      // Include admin cash adjustment so manual cash-at-hand corrections are reflected in account balance too.
+      const currentBalance = openingBalance + totalSales - totalExpenses + cashAdjustment;
       const initialCapital = capital?.initialCapital || 0;
       const additionalCapital = capital?.additionalCapital || 0;
       const totalCapital = initialCapital + additionalCapital;

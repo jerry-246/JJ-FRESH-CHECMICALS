@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Search, Edit2, AlertTriangle } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { formatCurrency, formatQuantity } from '../../data/seedData';
+import { formatCurrency, formatQuantity, snapQty } from '../../data/seedData';
 import { ProductThumb } from '../ui/ProductThumb';
 import { FormError } from '../ui/FormError';
 
@@ -228,7 +228,7 @@ export const StockManagement: React.FC = () => {
                   min="0"
                   step="0.0001"
                   value={newQuantity}
-                  onChange={(e) => setNewQuantity(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setNewQuantity(snapQty(parseFloat(e.target.value) || 0))}
                   className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none text-2xl font-bold text-center"
                   placeholder="0.0000"
                 />

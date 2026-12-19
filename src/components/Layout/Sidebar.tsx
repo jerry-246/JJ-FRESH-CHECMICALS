@@ -22,6 +22,7 @@ import {
   Zap,
   HandCoins,
   Store,
+  Plus,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { PAGE_PERMISSIONS, can } from '../../utils/permissions';
@@ -49,6 +50,7 @@ const navItems: NavItem[] = [
   { id: 'suppliers', label: 'Suppliers', icon: <Truck size={20} /> },
   { id: 'customers', label: 'Customers', icon: <Users size={20} /> },
   { id: 'stock', label: 'Stock Management', icon: <Warehouse size={20} /> },
+  { id: 'add-stock', label: 'Add Stock', icon: <Plus size={20} /> },
   { id: 'stock-request', label: 'Request Stock', icon: <Package size={20} /> },
   { id: 'stock-approval', label: 'Stock Approval (HQ)', icon: <CheckCircle size={20} /> },
   { id: 'capital', label: 'Capital & Account', icon: <Wallet size={20} /> },
@@ -73,9 +75,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { currentUser, logout, getUnreadNotificationCount, settings } = useStore();
   const unreadCount = getUnreadNotificationCount();
 
-  const filteredItems = navItems.filter(
-    (item) => !PAGE_PERMISSIONS[item.id] || can(currentUser, PAGE_PERMISSIONS[item.id])
-  );
+  const adminOnlyPages = new Set(['add-stock']);
+  const filteredItems = navItems.filter((item) => {
+    if (adminOnlyPages.has(item.id)) return currentUser?.role === 'admin';
+    return !PAGE_PERMISSIONS[item.id] || can(currentUser, PAGE_PERMISSIONS[item.id]);
+  });
 
   const handleLogout = () => {
     logout();

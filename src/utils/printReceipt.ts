@@ -37,6 +37,10 @@ export interface ReceiptData {
   footer?: string;
   /** Marks the printout as a duplicate when reprinted from history */
   isReprint?: boolean;
+  /** Marks refunded/returned sales on receipts */
+  isRefunded?: boolean;
+  /** Show change row when change is due (default: true) */
+  showChange?: boolean;
 }
 
 const money = (n: number) =>
@@ -147,6 +151,7 @@ export function buildReceiptHtml(r: ReceiptData): string {
     <button class="secondary" onclick="window.close()">Close</button>
   </div>
 
+  ${r.isRefunded ? '<div class="reprint">*** REFUND ***</div>' : ''}
   ${r.isReprint ? '<div class="reprint">*** REPRINT / DUPLICATE ***</div>' : ''}
 
   <div class="center">
@@ -179,8 +184,8 @@ export function buildReceiptHtml(r: ReceiptData): string {
     ${r.discount > 0 ? `<tr><td class="muted">Discount</td><td class="right">-${money(r.discount)}</td></tr>` : ''}
     ${r.vat > 0 ? `<tr><td class="muted">VAT</td><td class="right">${money(r.vat)}</td></tr>` : ''}
     <tr class="grand"><td>TOTAL</td><td class="right">UGX ${money(r.total)}</td></tr>
-    <tr><td class="muted">Paid</td><td class="right">${money(r.amountPaid)}</td></tr>
-    ${change > 0 ? `<tr><td class="muted">Change</td><td class="right">${money(change)}</td></tr>` : ''}
+    <tr><td class="muted">Amount received</td><td class="right">${money(r.amountPaid)}</td></tr>
+    ${change > 0 && r.showChange !== false ? `<tr class="grand"><td>CHANGE TO GIVE CUSTOMER</td><td class="right">${money(change)}</td></tr>` : ''}
   </table>
 
   ${

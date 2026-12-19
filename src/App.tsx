@@ -13,6 +13,7 @@ import { Suppliers } from './components/Suppliers/Suppliers';
 import { Customers } from './components/Customers/Customers';
 import { PointOfSale } from './components/POS/PointOfSale';
 import { StockManagement } from './components/Stock/StockManagement';
+import { AddStock } from './components/Stock/AddStock';
 import { Transfers } from './components/Transfers/Transfers';
 import { SalesHistory } from './components/Sales/SalesHistory';
 import { TodaySales } from './components/Sales/TodaySales';
@@ -82,6 +83,10 @@ function App() {
   }
 
   const renderPage = () => {
+    // Direct stock addition is admin-only, even if stock.manage was granted to another role.
+    if (activePage === 'add-stock' && currentUser?.role !== 'admin') {
+      return <AccessDenied onHome={() => setActivePage('dashboard')} />;
+    }
     const pagePerm = PAGE_PERMISSIONS[activePage];
     if (pagePerm && !can(currentUser, pagePerm)) {
       return <AccessDenied onHome={() => setActivePage('dashboard')} />;
@@ -101,6 +106,8 @@ function App() {
         return <Customers />;
       case 'stock':
         return <StockManagement />;
+      case 'add-stock':
+        return <AddStock />;
       case 'stock-request':
         return <StockRequests />;
       case 'stock-approval':

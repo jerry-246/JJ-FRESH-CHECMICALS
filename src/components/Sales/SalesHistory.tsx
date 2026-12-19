@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Search, Eye, Printer, Trash2, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { formatCurrency, formatQuantity } from '../../data/seedData';
+import { formatCurrency, formatQuantity, monthKey, monthLabel } from '../../data/seedData';
 import { printReceipt } from '../../utils/printReceipt';
 import { ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -10,7 +10,7 @@ import { can } from '../../utils/permissions';
 export const SalesHistory: React.FC = () => {
   const { sales, branches, currentUser, products, customers, settings, getUserById, deleteSale } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
-  const [dateFilter, setDateFilter] = useState('');
+  const [monthFilter, setMonthFilter] = useState('');
   const [branchFilter, setBranchFilter] = useState('all');
   const [paymentFilter, setPaymentFilter] = useState('all');
   const [selectedSale, setSelectedSale] = useState<any>(null);
@@ -31,14 +31,43 @@ export const SalesHistory: React.FC = () => {
 
         const matchesSearch =
           sale.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase());
-        const matchesDate = !dateFilter || sale.createdAt.startsWith(dateFilter);
+        const matchesMonth = !monthFilter || monthKey(sale.createdAt) === monthFilter;
         const matchesBranch = branchFilter === 'all' || sale.branchId === branchFilter;
         const matchesPayment = paymentFilter === 'all' || sale.paymentMethod === paymentFilter;
 
-        return matchesSearch && matchesDate && matchesBranch && matchesPayment;
+        return matchesSearch && matchesMonth && matchesBranch && matchesPayment;
       })
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [sales, searchTerm, dateFilter, branchFilter, paymentFilter, isAdmin, userBranchId]);
+  }, [sales, searchTerm, monthFilter, branchFilter, paymentFilter, isAdmin, userBranchId]);
+
+  const groupedSales = useMemo(() => {
+    const groups = new Map<string, any[]>();
+    for (const sale of filteredSales) {
+      const key = monthKey(sale.createdAt) || 'unknown';
+      groups.set(key, [...(groups.get(key) || []), sale]);
+    }
+    return Array.from(groups.entries())
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([key, monthSales]) => ({
+        key,
+        label: monthLabel(key),
+        sales: monthSales,
+        count: monthSales.length,
+        total: monthSales.reduce((sum, sale) => sum + sale.totalAmount, 0),
+        profit: monthSales.reduce((sum, sale) => sum + (sale.profit || 0), 0),
+      }));
+  }, [filteredSales]);
+
+  const availableMonths = useMemo(() => {
+    const keys = new Set<string>();
+    sales.forEach((sale) => {
+      if (!isAdmin && userBranchId && sale.branchId !== userBranchId) return;
+      if (branchFilter !== 'all' && sale.branchId !== branchFilter) return;
+      const key = monthKey(sale.createdAt);
+      if (key) keys.add(key);
+    });
+    return Array.from(keys).sort().reverse();
+  }, [sales, isAdmin, userBranchId, branchFilter]);
 
   const stats = useMemo(() => {
     const totalSales = filteredSales.reduce((sum, s) => sum + s.totalAmount, 0);
@@ -105,6 +134,7 @@ export const SalesHistory: React.FC = () => {
       balance: sale.balance,
       footer: settings.receiptFooter,
       isReprint: true,
+      isRefunded: !!sale.isReturned,
     });
   };
 
@@ -156,12 +186,18 @@ export const SalesHistory: React.FC = () => {
               className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
             />
           </div>
-          <input
-            type="date"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
-          />
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-slate-500 dark:text-slate-400" htmlFor="sales-month-filter">
+              Filter by month
+            </label>
+            <input
+              id="sales-month-filter"
+              type="month"
+              value={monthFilter}
+              onChange={(e) => setMonthFilter(e.target.value)}
+              className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+            />
+          </div>
           {isAdmin && (
             <select
               value={branchFilter}
@@ -187,12 +223,56 @@ export const SalesHistory: React.FC = () => {
           </select>
           <ViewToggle view={view} onChange={setView} className="self-start sm:self-auto" />
         </div>
+        {availableMonths.length > 0 && (
+          <div className="flex flex-wrap gap-2 mt-3">
+            <button
+              onClick={() => setMonthFilter('')}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                !monthFilter
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
+              }`}
+            >
+              All months
+            </button>
+            {availableMonths.map((key) => (
+              <button
+                key={key}
+                onClick={() => setMonthFilter(key)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                  monthFilter === key
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
+                }`}
+              >
+                {monthLabel(key)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+
+      {groupedSales.length === 0 && (
+        <div className="bg-white dark:bg-slate-800 rounded-xl p-8 text-center shadow-sm border border-slate-200 dark:border-slate-700">
+          <p className="font-medium text-slate-700 dark:text-slate-200">No sales match these filters.</p>
+          <p className="text-sm text-slate-500 mt-1">Try another month, branch, or payment method.</p>
+        </div>
+      )}
 
       {/* Sales Grid */}
       {view === 'grid' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
-          {filteredSales.map((sale) => {
+        <div className="space-y-6">
+          {groupedSales.map((group) => (
+            <section key={group.key}>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+                <h3 className="text-lg font-bold text-slate-800 dark:text-white">{group.label}</h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  {group.count} sale{group.count === 1 ? '' : 's'} · {formatCurrency(group.total)}
+                  {isAdmin && ` · Profit ${formatCurrency(group.profit)}`}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+                {group.sales.map((sale) => {
             const branch = branches.find((b) => b.id === sale.branchId);
             const cashier = getUserById(sale.userId);
             return (
@@ -251,7 +331,10 @@ export const SalesHistory: React.FC = () => {
                 </div>
               </div>
             );
-          })}
+                })}
+              </div>
+            </section>
+          ))}
         </div>
       )}
 
@@ -275,7 +358,20 @@ export const SalesHistory: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-              {filteredSales.map((sale) => {
+              {groupedSales.map((group) => (
+                <React.Fragment key={group.key}>
+                  <tr className="bg-slate-100 dark:bg-slate-700/40">
+                    <td colSpan={isAdmin ? 10 : 7} className="px-3 md:px-4 py-2.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="text-sm font-bold text-slate-800 dark:text-white">{group.label}</span>
+                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                          {group.count} sale{group.count === 1 ? '' : 's'} · Subtotal {formatCurrency(group.total)}
+                          {isAdmin && ` · Profit ${formatCurrency(group.profit)}`}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                  {group.sales.map((sale) => {
                 const cashier = getUserById(sale.userId);
                 const branch = branches.find((b) => b.id === sale.branchId);
                 return (
@@ -352,7 +448,9 @@ export const SalesHistory: React.FC = () => {
                     </td>
                   </tr>
                 );
-              })}
+                  })}
+                </React.Fragment>
+              ))}
             </tbody>
           </table>
         </div>
@@ -436,12 +534,12 @@ export const SalesHistory: React.FC = () => {
                   <span>{formatCurrency(selectedSale.totalAmount)}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-slate-500">Paid</span>
+                  <span className="text-slate-500">Amount received</span>
                   <span>{formatCurrency(selectedSale.amountPaid)}</span>
                 </div>
                 {selectedSale.balance > 0 && (
-                  <div className="flex justify-between text-sm text-emerald-600">
-                    <span>Change</span>
+                  <div className="flex justify-between text-sm font-semibold text-emerald-600">
+                    <span>Change to give customer</span>
                     <span>{formatCurrency(selectedSale.balance)}</span>
                   </div>
                 )}

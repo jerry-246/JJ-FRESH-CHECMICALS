@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Check, X, Package, Clock, CheckCircle, XCircle, Plus, Minus } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { formatCurrency } from '../../data/seedData';
+import { formatCurrency, snapQty } from '../../data/seedData';
 import { StockRequest, StockAddition } from '../../types';
 import { FormError } from '../ui/FormError';
 
@@ -436,7 +436,7 @@ export const StockApproval: React.FC = () => {
                       <button
                         onClick={() => setApprovedQuantities({
                           ...approvedQuantities,
-                          [item.productId]: Math.max(0, (approvedQuantities[item.productId] || item.requestedQuantity) - 1),
+                          [item.productId]: snapQty(Math.max(0, (approvedQuantities[item.productId] || item.requestedQuantity) - 0.5)),
                         })}
                         className="p-1 bg-slate-200 dark:bg-slate-600 rounded"
                       >
@@ -458,7 +458,7 @@ export const StockApproval: React.FC = () => {
                       <button
                         onClick={() => setApprovedQuantities({
                           ...approvedQuantities,
-                          [item.productId]: Math.min(item.requestedQuantity, (approvedQuantities[item.productId] || item.requestedQuantity) + 1),
+                          [item.productId]: snapQty(Math.min(item.requestedQuantity, (approvedQuantities[item.productId] || item.requestedQuantity) + 0.5)),
                         })}
                         className="p-1 bg-slate-200 dark:bg-slate-600 rounded"
                       >

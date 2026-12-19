@@ -75,6 +75,7 @@ export const PointOfSale: React.FC = () => {
   const [checkoutError, setCheckoutError] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [toast, setToast] = useState<{ ok: boolean; message: string } | null>(null);
+  const [showChangeOnReceipt, setShowChangeOnReceipt] = useState(true);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Quick sale buttons visible at the active branch
@@ -127,6 +128,8 @@ export const PointOfSale: React.FC = () => {
       amountPaid: lastSale.amountPaid,
       balance: lastSale.balance,
       footer: settings.receiptFooter,
+      isRefunded: !!lastSale.isReturned,
+      showChange: showChangeOnReceipt,
     });
   };
 
@@ -941,11 +944,13 @@ export const PointOfSale: React.FC = () => {
             {/* Receipt Content */}
             <div className="p-6" id="receipt">
               <div className="text-center mb-4">
-                <h2 className="text-xl font-bold">JJ Fresh Chemicals</h2>
-                <p className="text-xs text-slate-500">
-                  Plot 45, Kampala Road
-                </p>
-                <p className="text-xs text-slate-500">+256 700 123456</p>
+                <h2 className="text-xl font-bold">{settings.businessName || 'JJ Fresh Chemicals'}</h2>
+                {settings.businessAddress && (
+                  <p className="text-xs text-slate-500">{settings.businessAddress}</p>
+                )}
+                {settings.businessPhone && (
+                  <p className="text-xs text-slate-500">{settings.businessPhone}</p>
+                )}
               </div>
 
               <div className="border-t border-dashed border-slate-300 my-4" />
@@ -1054,13 +1059,13 @@ export const PointOfSale: React.FC = () => {
                   <span>{formatCurrency(lastSale.totalAmount)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Paid:</span>
+                  <span className="text-slate-500">Amount received:</span>
                   <span>{formatCurrency(lastSale.amountPaid)}</span>
                 </div>
                 {/* Show Change for cash sales (positive balance) */}
                 {lastSale.balance > 0 && (
                   <div className="flex justify-between text-emerald-600 font-medium">
-                    <span>Change:</span>
+                    <span>Change to give customer:</span>
                     <span>{formatCurrency(lastSale.balance)}</span>
                   </div>
                 )}
@@ -1085,7 +1090,19 @@ export const PointOfSale: React.FC = () => {
             </div>
 
             {/* Action Buttons */}
-            <div className="p-4 border-t border-slate-200 flex gap-3">
+            <div className="p-4 border-t border-slate-200 flex flex-col gap-3">
+              {lastSale.balance > 0 && (
+                <label className="flex items-center gap-2 text-sm text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={showChangeOnReceipt}
+                    onChange={(e) => setShowChangeOnReceipt(e.target.checked)}
+                    className="rounded border-slate-300 text-emerald-500 focus:ring-emerald-500"
+                  />
+                  Show change to give customer on receipt
+                </label>
+              )}
+              <div className="flex gap-3">
               <button
                 onClick={() => handlePrintLastSale()}
                 className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center justify-center gap-2 text-sm font-medium transition-colors"
@@ -1103,6 +1120,7 @@ export const PointOfSale: React.FC = () => {
                 <Check size={16} />
                 Done
               </button>
+              </div>
             </div>
           </div>
         </div>

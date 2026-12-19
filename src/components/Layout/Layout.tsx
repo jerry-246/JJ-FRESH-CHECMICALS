@@ -29,6 +29,7 @@ export const Layout: React.FC<LayoutProps> = ({
     suppliers: 'Suppliers',
     customers: 'Customers',
     stock: 'Stock Management',
+    'add-stock': 'Add Stock',
     'stock-request': 'Request Stock',
     'stock-approval': 'Stock Approval (HQ)',
     'quick-sales': 'Quick Sale Buttons',

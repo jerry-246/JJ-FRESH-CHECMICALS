@@ -12,7 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { formatCurrency } from '../../data/seedData';
+import { formatCurrency, snapQty } from '../../data/seedData';
 import { Product } from '../../types';
 import { uploadProductImage } from '../../services/api';
 import { reportError } from '../../utils/errorBus';
@@ -247,7 +247,7 @@ export const Products: React.FC = () => {
       };
       addProduct(newProduct, {
         branchId: formData.initialBranchId,
-        quantity: Number(formData.initialStock) || 0,
+        quantity: snapQty(Number(formData.initialStock)) || 0,
       });
     }
 
@@ -267,7 +267,7 @@ export const Products: React.FC = () => {
       };
       addProduct(newProduct, {
         branchId: formData.initialBranchId,
-        quantity: Number(formData.initialStock) || 0,
+        quantity: snapQty(Number(formData.initialStock)) || 0,
       });
     }
 
@@ -874,11 +874,12 @@ export const Products: React.FC = () => {
                   <input
                     type="number"
                     min="0"
+                    step="0.0001"
                     value={formData.minimumStock}
                     onChange={(e) =>
                       setFormData({
                         ...formData,
-                        minimumStock: Number(e.target.value),
+                        minimumStock: snapQty(Number(e.target.value)),
                       })
                     }
                     className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
@@ -906,15 +907,16 @@ export const Products: React.FC = () => {
                       <input
                         type="number"
                         min="0"
+                        step="0.0001"
                         value={formData.initialStock}
                         onChange={(e) =>
                           setFormData({
                             ...formData,
-                            initialStock: Number(e.target.value),
+                            initialStock: snapQty(Number(e.target.value)),
                           })
                         }
                         className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
-                        placeholder="0"
+                        placeholder="0.0000"
                       />
                     </div>
                     <div>

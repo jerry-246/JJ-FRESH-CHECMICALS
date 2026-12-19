@@ -4,7 +4,7 @@ import { useStore } from '../../store/useStore';
 import { SearchBox, ViewToggle, ViewMode } from '../ui/Toolbar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FormError } from '../ui/FormError';
-import { formatQuantity } from '../../data/seedData';
+import { formatQuantity, snapQty } from '../../data/seedData';
 
 export const Transfers: React.FC = () => {
   const { stockTransfers, branches, products, currentUser, createTransfer, completeTransfer, cancelTransfer, branchStocks } = useStore();
@@ -37,7 +37,7 @@ export const Transfers: React.FC = () => {
 
   const handleItemChange = (index: number, field: string, value: any) => {
     const newItems = [...transferItems];
-    (newItems[index] as any)[field] = field === 'quantity' ? Number(value) : value;
+    (newItems[index] as any)[field] = field === 'quantity' ? snapQty(Number(value)) : value;
     setTransferItems(newItems);
   };
 
@@ -71,7 +71,7 @@ export const Transfers: React.FC = () => {
     if (insufficient) {
       const productName = products.find((p) => p.id === insufficient.productId)?.name || 'Item';
       const available = getStock(insufficient.productId, formData.fromBranchId);
-      setError(`Insufficient stock for "${productName}" — only ${available} available at the source branch.`);
+      setError(`Insufficient stock for "${productName}" — only ${formatQuantity(available)} available at the source branch.`);
       return;
     }
 
@@ -363,15 +363,16 @@ export const Transfers: React.FC = () => {
                         </select>
                         <input
                           type="number"
-                          min="1"
+                          min="0.0001"
                           max={availableStock}
+                          step="0.0001"
                           value={item.quantity}
                           onChange={(e) => handleItemChange(index, 'quantity', e.target.value)}
                           className="w-24 px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
-                          placeholder="Qty"
+                          placeholder="0.0000"
                         />
                         {item.productId && (
-                          <span className="text-xs text-slate-500 pt-2">Avail: {availableStock}</span>
+                          <span className="text-xs text-slate-500 pt-2">Avail: {formatQuantity(availableStock)}</span>
                         )}
                         {transferItems.length > 1 && (
                           <button

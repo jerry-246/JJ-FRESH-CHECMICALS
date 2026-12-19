@@ -16,7 +16,8 @@ export const CapitalAccount: React.FC = () => {
     expenses,
     cashCredits,
     updateCapital, 
-    updateAccountBalance 
+    updateAccountBalance,
+    addAuditLog,
   } = useStore();
   const [showCapitalModal, setShowCapitalModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
@@ -27,6 +28,11 @@ export const CapitalAccount: React.FC = () => {
   });
   const [accountForm, setAccountForm] = useState({
     openingBalance: 0,
+  });
+  const [showCashModal, setShowCashModal] = useState(false);
+  const [cashForm, setCashForm] = useState({
+    actualCash: 0,
+    note: '',
   });
   const [error, setError] = useState('');
 
@@ -63,14 +69,24 @@ export const CapitalAccount: React.FC = () => {
       .reduce((sum, cc) => sum + cc.balance, 0);
   };
 
-  // Cash in hand = cash sales − expenses − outstanding cash credits
-  const getCashInHand = (branchId: string) => {
+  // System cash in hand = cash sales - expenses - outstanding cash credits.
+  // Admin can apply a manual adjustment (stored in capital.cashInHand) when the real till count differs.
+  const getSystemCashInHand = (branchId: string) => {
     const cashSales = sales
       .filter((s) => s.branchId === branchId && s.paymentMethod === 'cash' && !s.isReturned)
       .reduce((sum, s) => sum + s.amountPaid - Math.max(0, s.balance), 0);
     const branchExpenses = getBranchExpenses(branchId);
     const creditsOut = getCashCreditsOut(branchId);
     return cashSales - branchExpenses - creditsOut;
+  };
+
+  const getCashAdjustment = (branchId: string) => {
+    const capital = capitals.find((c) => c.branchId === branchId);
+    return Number(capital?.cashInHand || 0);
+  };
+
+  const getCashInHand = (branchId: string) => {
+    return getSystemCashInHand(branchId) + getCashAdjustment(branchId);
   };
 
   // Compute dynamic branch data
@@ -81,7 +97,9 @@ export const CapitalAccount: React.FC = () => {
       const stockValue = getStockValue(branch.id);
       const totalSales = getBranchSales(branch.id);
       const totalExpenses = getBranchExpenses(branch.id);
-      const cashInHand = getCashInHand(branch.id);
+      const systemCashInHand = getSystemCashInHand(branch.id);
+      const cashAdjustment = getCashAdjustment(branch.id);
+      const cashInHand = systemCashInHand + cashAdjustment;
       const cashCreditsOut = getCashCreditsOut(branch.id);
       const openingBalance = account?.openingBalance || 0;
       const currentBalance = openingBalance + totalSales - totalExpenses;
@@ -96,6 +114,8 @@ export const CapitalAccount: React.FC = () => {
         stockValue,
         totalSales,
         totalExpenses,
+        systemCashInHand,
+        cashAdjustment,
         cashInHand,
         cashCreditsOut,
         openingBalance,
@@ -124,6 +144,16 @@ export const CapitalAccount: React.FC = () => {
       openingBalance: account?.openingBalance || 0,
     });
     setShowAccountModal(true);
+  };
+
+  const openCashModal = (branchId: string) => {
+    setError('');
+    setSelectedBranch(branchId);
+    setCashForm({
+      actualCash: getCashInHand(branchId),
+      note: '',
+    });
+    setShowCashModal(true);
   };
 
   const handleCapitalSubmit = () => {
@@ -168,6 +198,44 @@ export const CapitalAccount: React.FC = () => {
       openingBalance: accountForm.openingBalance,
     });
     setShowAccountModal(false);
+  };
+
+  const handleCashSubmit = () => {
+    setError('');
+    if (!isAdmin) {
+      setError('Only administrators can edit cash at hand.');
+      return;
+    }
+    if (!selectedBranch) {
+      setError('Please select a branch first.');
+      return;
+    }
+    if (!Number.isFinite(cashForm.actualCash)) {
+      setError('Cash at hand must be a valid number.');
+      return;
+    }
+
+    const systemCash = getSystemCashInHand(selectedBranch);
+    const adjustment = cashForm.actualCash - systemCash;
+    const branch = branches.find((b) => b.id === selectedBranch);
+
+    updateCapital(selectedBranch, {
+      cashInHand: adjustment,
+      lastUpdated: new Date().toISOString(),
+    });
+
+    addAuditLog({
+      id: `log-${Date.now()}`,
+      action: 'cash_adjusted',
+      module: 'capital',
+      description: `Cash at hand for ${branch?.name || selectedBranch} set to ${formatCurrency(cashForm.actualCash)} (system: ${formatCurrency(systemCash)}, adjustment: ${formatCurrency(adjustment)})${cashForm.note.trim() ? `. Note: ${cashForm.note.trim()}` : ''}`,
+      userId: currentUser?.id || '',
+      branchId: selectedBranch,
+      createdAt: new Date().toISOString(),
+      metadata: { actualCash: cashForm.actualCash, systemCash, adjustment, note: cashForm.note.trim() },
+    });
+
+    setShowCashModal(false);
   };
 
   // Totals computed dynamically from real data
@@ -220,7 +288,7 @@ export const CapitalAccount: React.FC = () => {
       {/* Branch Details */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
         {branchData.map((data) => {
-          const { branch, capital, stockValue, totalSales, totalExpenses, cashInHand, cashCreditsOut, openingBalance, currentBalance, initialCapital, additionalCapital } = data;
+          const { branch, capital, stockValue, totalSales, totalExpenses, cashAdjustment, cashInHand, cashCreditsOut, openingBalance, currentBalance, initialCapital, additionalCapital } = data;
 
           return (
             <div key={branch.id} className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
@@ -260,10 +328,24 @@ export const CapitalAccount: React.FC = () => {
                     <p className="text-sm font-semibold text-purple-600">{formatCurrency(stockValue)}</p>
                   </div>
                   <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3">
-                    <p className="text-xs text-slate-500">Cash in Hand</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-slate-500">Cash in Hand</p>
+                      {isAdmin && (
+                        <button
+                          onClick={() => openCashModal(branch.id)}
+                          className="p-1 text-slate-400 hover:text-emerald-500 rounded"
+                          title="Edit cash at hand"
+                        >
+                          <Edit2 size={14} />
+                        </button>
+                      )}
+                    </div>
                     <p className={`text-sm font-semibold ${cashInHand < 0 ? 'text-red-600' : 'text-emerald-600'}`}>
                       {formatCurrency(cashInHand)}
                     </p>
+                    {cashAdjustment !== 0 && (
+                      <p className="text-[11px] text-slate-400 mt-1">Includes manual adjustment: {formatCurrency(cashAdjustment)}</p>
+                    )}
                   </div>
                 </div>
                 {cashCreditsOut > 0 && (
@@ -407,6 +489,60 @@ export const CapitalAccount: React.FC = () => {
                   Cancel
                 </button>
                 <button onClick={handleAccountSubmit} className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg flex items-center gap-2">
+                  <Save size={18} />
+                  Save
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cash At Hand Modal */}
+      {showCashModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 overflow-y-auto flex items-start justify-center p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-md my-auto">
+            <div className="p-4 md:p-6 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg md:text-xl font-semibold text-slate-800 dark:text-white">
+                  Edit Cash at Hand - {branches.find((b) => b.id === selectedBranch)?.name}
+                </h3>
+                <button onClick={() => setShowCashModal(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  <X size={20} className="text-slate-400" />
+                </button>
+              </div>
+            </div>
+            <div className="p-4 md:p-6 space-y-4">
+              <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3 text-sm">
+                <div className="flex justify-between"><span className="text-slate-500">System cash (calculated)</span><span className="font-medium text-slate-800 dark:text-white">{formatCurrency(getSystemCashInHand(selectedBranch))}</span></div>
+                <div className="flex justify-between mt-1"><span className="text-slate-500">Current adjustment</span><span className="font-medium text-slate-800 dark:text-white">{formatCurrency(getCashAdjustment(selectedBranch))}</span></div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Actual Cash at Hand (UGX)</label>
+                <input
+                  type="number"
+                  value={cashForm.actualCash}
+                  onChange={(e) => setCashForm({ ...cashForm, actualCash: Number(e.target.value) })}
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                />
+                <p className="text-xs text-slate-500 mt-1">Set the real cash counted in the till. The difference is saved as an admin adjustment (audit logged).</p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Note (optional)</label>
+                <input
+                  type="text"
+                  value={cashForm.note}
+                  onChange={(e) => setCashForm({ ...cashForm, note: e.target.value })}
+                  placeholder="Reason for adjustment"
+                  className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg"
+                />
+              </div>
+              <FormError message={error} />
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                <button onClick={() => setShowCashModal(false)} className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                  Cancel
+                </button>
+                <button onClick={handleCashSubmit} className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg flex items-center gap-2">
                   <Save size={18} />
                   Save
                 </button>

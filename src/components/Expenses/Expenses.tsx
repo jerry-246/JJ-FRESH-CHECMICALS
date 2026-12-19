@@ -25,7 +25,7 @@ export const Expenses: React.FC = () => {
   });
 
   const expenseCategories = [
-    'Rent', 'Utilities', 'Salary', 'Transport', 'Supplies', 'Maintenance', 'Marketing', 'Other'
+    'Rent', 'Utilities', 'Salary', 'Transport', 'Supplies', 'Maintenance', 'Marketing', 'Stock Purchase', 'Other'
   ];
 
   const isAdmin = currentUser?.role === 'admin';

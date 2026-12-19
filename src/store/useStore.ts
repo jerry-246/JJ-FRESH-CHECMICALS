@@ -200,6 +200,7 @@ interface POSState {
   approveStockRequest: (id: string, approvedBy: string) => void;
   rejectStockRequest: (id: string, rejectedBy: string, reason: string) => void;
   completeStockRequest: (id: string, additions: StockAddition) => void;
+  addStockAddition: (addition: StockAddition) => void;
 
   // Cash Credits (cash out of the till)
   addCashCredit: (credit: CashCredit) => void;
@@ -1389,6 +1390,13 @@ export const useStore = create<POSState>()((set, get) => ({
       void api.saveStockRequest({ ...request, status: 'completed', updatedAt: new Date().toISOString() })
         .catch((err) => reportError(err, 'Save stock request'));
     }
+    void api.saveStockAddition(addition).catch((err) => reportError(err, 'Save stock addition'));
+  },
+
+  addStockAddition: (addition) => {
+    set((state) => ({
+      stockAdditions: [addition, ...state.stockAdditions.filter((a) => a.id !== addition.id)],
+    }));
     void api.saveStockAddition(addition).catch((err) => reportError(err, 'Save stock addition'));
   },
 

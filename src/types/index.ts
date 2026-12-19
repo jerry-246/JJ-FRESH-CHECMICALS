@@ -236,6 +236,7 @@ export type AuditAction =
   | 'stock_added' 
   | 'stock_reduced' 
   | 'stock_adjusted' 
+  | 'cash_adjusted'
   | 'stock_transferred' 
   | 'product_created' 
   | 'product_updated' 

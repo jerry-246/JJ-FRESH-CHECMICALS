@@ -53,6 +53,7 @@ export const CashCredits: React.FC = () => {
     addAuditLog,
     sales,
     expenses,
+    capitals,
   } = useStore();
 
   const [showModal, setShowModal] = useState(false);
@@ -111,14 +112,17 @@ export const CashCredits: React.FC = () => {
     const cashOutExpenses = expenses
       .filter((e) => branchFilter === 'all' || e.branchId === branchFilter)
       .reduce((sum, e) => sum + e.amount, 0);
+    const cashAdjustment = capitals
+      .filter((c) => branchFilter === 'all' || c.branchId === branchFilter)
+      .reduce((sum, c) => sum + (Number(c.cashInHand) || 0), 0);
 
     return {
       issued,
       repaid,
       outstanding,
-      cashAtHand: cashIn - cashOutExpenses - outstanding,
+      cashAtHand: cashIn - cashOutExpenses - outstanding + cashAdjustment,
     };
-  }, [cashCredits, branchFilter, sales, expenses]);
+  }, [cashCredits, branchFilter, sales, expenses, capitals]);
 
   const nextReference = () =>
     `CC-${String(cashCredits.length + 1).padStart(5, '0')}`;

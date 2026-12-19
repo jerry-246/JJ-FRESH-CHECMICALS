@@ -16,6 +16,8 @@ export const StockApproval: React.FC = () => {
     completeStockRequest,
     updateBranchStock,
     addNotification,
+    addExpense,
+    addAuditLog,
   } = useStore();
   
   const [selectedRequest, setSelectedRequest] = useState<StockRequest | null>(null);
@@ -132,45 +134,75 @@ export const StockApproval: React.FC = () => {
       }
     }
 
+    const now = new Date().toISOString();
+    const itemsAdded = selectedRequest.items.map((item) => {
+      const approvedQty = approvedQuantities[item.productId] ?? item.approvedQuantity ?? item.requestedQuantity;
+      return {
+        productId: item.productId,
+        quantity: approvedQty,
+        unitCost: item.unitCost,
+      };
+    }).filter((item) => item.quantity > 0);
+
+    const actualTotalCost = itemsAdded.reduce((sum, item) => sum + (item.quantity * item.unitCost), 0);
+
     // Add stock to branch
-    selectedRequest.items.forEach((item) => {
-      const approvedQty = approvedQuantities[item.productId] || item.approvedQuantity || item.requestedQuantity;
-      if (approvedQty > 0) {
-        updateBranchStock(
-          item.productId,
-          selectedRequest.branchId,
-          approvedQty,
-          'manual_add',
-          `Stock added from approved request ${selectedRequest.requestNumber}`
-        );
-      }
+    itemsAdded.forEach((item) => {
+      updateBranchStock(
+        item.productId,
+        selectedRequest.branchId,
+        item.quantity,
+        'manual_add',
+        `Stock added from approved request ${selectedRequest.requestNumber} (cost ${formatCurrency(item.quantity * item.unitCost)})`
+      );
     });
 
-    // Create stock addition record
+    // Create stock addition record (receipt/history)
     const addition: StockAddition = {
       id: `sa-${Date.now()}`,
       requestId: selectedRequest.id,
       branchId: selectedRequest.branchId,
       addedBy: currentUser.id,
-      items: selectedRequest.items.map((item) => ({
-        productId: item.productId,
-        quantity: approvedQuantities[item.productId] || item.approvedQuantity || item.requestedQuantity,
-        unitCost: item.unitCost,
-      })),
-      totalCost: selectedRequest.totalCost,
-      addedAt: new Date().toISOString(),
+      items: itemsAdded,
+      totalCost: actualTotalCost,
+      addedAt: now,
     };
 
     completeStockRequest(selectedRequest.id, addition);
+
+    // Deduct stock purchase cost from cash at hand (recorded as expense)
+    if (actualTotalCost > 0) {
+      addExpense({
+        id: `exp-stock-${Date.now()}`,
+        branchId: selectedRequest.branchId,
+        category: 'Stock Purchase',
+        description: `Stock purchase (approved request ${selectedRequest.requestNumber})`,
+        amount: actualTotalCost,
+        date: now.split('T')[0],
+        recordedBy: currentUser.id,
+        createdAt: now,
+      });
+    }
+
+    addAuditLog({
+      id: `log-${Date.now()}`,
+      action: 'stock_added',
+      module: 'stock',
+      description: `Approved stock request ${selectedRequest.requestNumber} completed. Stock added and ${formatCurrency(actualTotalCost)} deducted from cash at hand.`,
+      userId: currentUser.id,
+      branchId: selectedRequest.branchId,
+      createdAt: now,
+      metadata: { requestId: selectedRequest.id, requestNumber: selectedRequest.requestNumber, totalCost: actualTotalCost },
+    });
     
     addNotification({
       id: `notif-${Date.now()}`,
       type: 'system',
       title: 'Stock Request Completed',
-      message: `Stock has been added for ${selectedRequest.requestNumber}`,
+      message: `Stock added for ${selectedRequest.requestNumber}. Cost ${formatCurrency(actualTotalCost)} deducted from cash at hand.`,
       branchId: selectedRequest.branchId,
       isRead: false,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
     });
 
     setShowCompleteModal(false);
@@ -570,9 +602,15 @@ export const StockApproval: React.FC = () => {
                   </div>
                 );
               })}
-              <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-3">
-                <p className="text-sm text-emerald-600">
-                  This will add stock to {branches.find((b) => b.id === selectedRequest.branchId)?.name}
+              <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-3 space-y-1">
+                <p className="text-sm text-emerald-700 dark:text-emerald-400">
+                  This will add stock to {branches.find((b) => b.id === selectedRequest.branchId)?.name}.
+                </p>
+                <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                  Cost to deduct from cash at hand: {formatCurrency(selectedRequest.items.reduce((sum, item) => {
+                    const qty = approvedQuantities[item.productId] ?? item.approvedQuantity ?? item.requestedQuantity;
+                    return sum + (Number(qty) || 0) * (Number(item.unitCost) || 0);
+                  }, 0))}
                 </p>
               </div>
               <FormError message={error} />

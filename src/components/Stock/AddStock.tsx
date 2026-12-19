@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, ShieldAlert } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { formatQuantity, snapQty } from '../../data/seedData';
+import { formatCurrency, formatQuantity, snapQty } from '../../data/seedData';
 import { FormError } from '../ui/FormError';
 
 export const AddStock: React.FC = () => {
@@ -9,15 +9,19 @@ export const AddStock: React.FC = () => {
     products,
     branches,
     branchStocks,
-    stockMovements,
+
+    stockAdditions,
     currentUser,
     updateBranchStock,
     addAuditLog,
+    addExpense,
+    addStockAddition,
   } = useStore();
 
   const [branchId, setBranchId] = useState(() => branches[0]?.id || '');
   const [productId, setProductId] = useState('');
   const [quantity, setQuantity] = useState('');
+  const [unitCost, setUnitCost] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -36,15 +40,16 @@ export const AddStock: React.FC = () => {
   );
   const currentStock = stockRow?.quantity || 0;
   const parsedQuantity = snapQty(Number(quantity) || 0);
+  const parsedUnitCost = Number(unitCost) || 0;
+  const totalCost = Math.round(parsedQuantity * parsedUnitCost);
   const projectedStock = snapQty(currentStock + parsedQuantity);
 
   const recentAdditions = useMemo(() => {
-    return stockMovements
-      .filter((movement) => movement.movementType === 'manual_add')
-      .filter((movement) => !branchId || movement.branchId === branchId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    return stockAdditions
+      .filter((addition) => !branchId || addition.branchId === branchId)
+      .sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || ''))
       .slice(0, 5);
-  }, [stockMovements, branchId]);
+  }, [stockAdditions, branchId]);
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -67,25 +72,56 @@ export const AddStock: React.FC = () => {
       setError('Enter a quantity greater than zero. Fractions such as 1.5 are supported.');
       return;
     }
-    const trimmedReason = reason.trim();
-    if (!trimmedReason) {
-      setError('Please provide a reason, for example “New delivery” or “Supplier return”.');
+    if (!Number.isFinite(parsedUnitCost) || parsedUnitCost < 0) {
+      setError('Enter a valid unit cost (0 if unknown).');
       return;
     }
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) {
+      setError('Please provide a reason, for example "New delivery" or "Supplier return".');
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const additionId = `sa-${Date.now()}`;
+    const totalCostValue = Math.round(parsedQuantity * parsedUnitCost);
 
     updateBranchStock(
       selectedProduct.id,
       branchId,
       parsedQuantity,
       'manual_add',
-      trimmedReason
+      `${trimmedReason} (cost ${formatCurrency(totalCostValue)})`
     );
+
+    addStockAddition({
+      id: additionId,
+      requestId: 'manual',
+      branchId,
+      addedBy: currentUser.id,
+      items: [{ productId: selectedProduct.id, quantity: parsedQuantity, unitCost: parsedUnitCost }],
+      totalCost: totalCostValue,
+      addedAt: now,
+    });
+
+    if (totalCostValue > 0) {
+      addExpense({
+        id: `exp-stock-${Date.now()}`,
+        branchId,
+        category: 'Stock Purchase',
+        description: `Stock purchase: ${formatQuantity(parsedQuantity)} x ${selectedProduct.name} @ ${formatCurrency(parsedUnitCost)} (${trimmedReason})`,
+        amount: totalCostValue,
+        date: now.split('T')[0],
+        recordedBy: currentUser.id,
+        createdAt: now,
+      });
+    }
 
     addAuditLog({
       id: `audit-stock-add-${Date.now()}`,
       action: 'stock_added',
       module: 'Stock',
-      description: `Added ${formatQuantity(parsedQuantity)} ${selectedProduct.name} to ${selectedBranch.name} (${trimmedReason}). Stock ${formatQuantity(currentStock)} → ${formatQuantity(projectedStock)}.`,
+      description: `Added ${formatQuantity(parsedQuantity)} ${selectedProduct.name} to ${selectedBranch.name} (cost ${formatCurrency(totalCostValue)}). ${trimmedReason}. Stock ${formatQuantity(currentStock)} -> ${formatQuantity(projectedStock)}.`,
       userId: currentUser.id,
       branchId,
       metadata: {
@@ -94,12 +130,16 @@ export const AddStock: React.FC = () => {
         previousStock: currentStock,
         newStock: projectedStock,
         reason: trimmedReason,
+        unitCost: parsedUnitCost,
+        totalCost: totalCostValue,
+        stockAdditionId: additionId,
       },
-      createdAt: new Date().toISOString(),
+      createdAt: now,
     });
 
-    setSuccess(`${formatQuantity(parsedQuantity)} ${selectedProduct.name} added to ${selectedBranch.name}.`);
+    setSuccess(`${formatQuantity(parsedQuantity)} ${selectedProduct.name} added to ${selectedBranch.name}. Cost ${formatCurrency(totalCostValue)} recorded and deducted from cash at hand.`);
     setQuantity('');
+    setUnitCost('');
     setReason('');
   };
 
@@ -165,7 +205,7 @@ export const AddStock: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1" htmlFor="add-stock-quantity">
               Quantity to add *
@@ -181,6 +221,22 @@ export const AddStock: React.FC = () => {
               placeholder="0.0000"
             />
             <p className="text-xs text-slate-500 mt-1">Supports fractions, e.g. 1.5 kg or 2.25 litres.</p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1" htmlFor="add-stock-unit-cost">
+              Unit cost (UGX) *
+            </label>
+            <input
+              id="add-stock-unit-cost"
+              type="number"
+              min="0"
+              step="0.01"
+              value={unitCost}
+              onChange={(event) => { setUnitCost(event.target.value); setSuccess(''); }}
+              className="w-full px-4 py-2 text-xl font-bold text-center bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+              placeholder={selectedProduct ? String(selectedProduct.buyingPrice || 0) : '0'}
+            />
+            <p className="text-xs text-slate-500 mt-1">Cost per unit for this purchase.</p>
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1" htmlFor="add-stock-reason">
@@ -205,10 +261,12 @@ export const AddStock: React.FC = () => {
             <span>Current: <strong className="text-slate-800 dark:text-white">{formatQuantity(currentStock)}</strong></span>
             <span>Adding: <strong className="text-emerald-600">{formatQuantity(parsedQuantity)}</strong></span>
             <span>New total: <strong className="text-slate-800 dark:text-white">{formatQuantity(projectedStock)}</strong></span>
+            <span>Total cost: <strong className="text-red-600">{formatCurrency(totalCost)}</strong></span>
           </div>
           {selectedProduct && !stockRow && (
             <p className="text-xs text-slate-500 mt-2">No stock record exists yet; adding stock will create one.</p>
           )}
+          <p className="text-xs text-slate-500 mt-2">Saving will record a stock purchase receipt and deduct the cost from cash at hand (as a Stock Purchase expense).</p>
         </div>
 
         <FormError message={error} />
@@ -229,27 +287,31 @@ export const AddStock: React.FC = () => {
 
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
         <div className="p-4 border-b border-slate-200 dark:border-slate-700">
-          <h3 className="font-semibold text-slate-800 dark:text-white">Recent manual additions</h3>
-          <p className="text-sm text-slate-500">Last 5 stock additions for {selectedBranch?.name || 'the selected branch'}.</p>
+          <h3 className="font-semibold text-slate-800 dark:text-white">Recent stock purchase receipts</h3>
+          <p className="text-sm text-slate-500">Last 5 stock additions for {selectedBranch?.name || 'the selected branch'}. Cost is deducted from cash at hand.</p>
         </div>
         {recentAdditions.length === 0 ? (
-          <p className="p-4 text-sm text-slate-500">No manual additions recorded yet.</p>
+          <p className="p-4 text-sm text-slate-500">No stock additions recorded yet.</p>
         ) : (
           <div className="divide-y divide-slate-200 dark:divide-slate-700">
-            {recentAdditions.map((movement) => {
-              const product = products.find((item) => item.id === movement.productId);
-              const branch = branches.find((item) => item.id === movement.branchId);
+            {recentAdditions.map((addition) => {
+              const branch = branches.find((item) => item.id === addition.branchId);
+              const names = addition.items.map((item) => {
+                const product = products.find((p) => p.id === item.productId);
+                return `${product?.name || item.productId} x ${formatQuantity(item.quantity)}`;
+              }).join(', ');
+              const source = addition.requestId === 'manual' ? 'Manual add' : `Request ${addition.requestId}`;
               return (
-                <div key={movement.id} className="p-4 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-medium text-slate-800 dark:text-white">{product?.name || movement.productId}</p>
-                    <p className="text-xs text-slate-500">
-                      {branch?.name} · {new Date(movement.createdAt).toLocaleString()}
+                <div key={addition.id} className="p-4 flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-slate-800 dark:text-white">{names || 'Stock addition'}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {branch?.name} · {new Date(addition.addedAt).toLocaleString()} · {source}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="font-semibold text-emerald-600">+{formatQuantity(movement.quantity)}</p>
-                    <p className="text-xs text-slate-500">{movement.reason}</p>
+                    <p className="font-semibold text-red-600">-{formatCurrency(addition.totalCost || 0)}</p>
+                    <p className="text-xs text-slate-500">Cash deducted</p>
                   </div>
                 </div>
               );

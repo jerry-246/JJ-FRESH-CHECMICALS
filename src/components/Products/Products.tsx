@@ -87,6 +87,22 @@ export const Products: React.FC = () => {
     });
   }, [products, searchTerm, categoryFilter, supplierFilter]);
 
+  const getPriceForBranch = (product: Product) => {
+    const branchId = currentUser?.branchId || '';
+    if (branchId) {
+      const bs = branchStocks.find((s) => s.productId === product.id && s.branchId === branchId);
+      if (bs?.sellingPrice != null) return bs.sellingPrice;
+    }
+    return product.sellingPrice;
+  };
+  const getCostForBranch = (product: Product) => {
+    const branchId = currentUser?.branchId || '';
+    if (branchId) {
+      const bs = branchStocks.find((s) => s.productId === product.id && s.branchId === branchId);
+      if (bs?.buyingPrice != null) return bs.buyingPrice;
+    }
+    return product.buyingPrice;
+  };
   const getStockForBranch = (productId: string) => {
     if (currentUser?.branchId) {
       const stock = branchStocks.find(
@@ -232,26 +248,9 @@ export const Products: React.FC = () => {
       barcode,
       expiryDate: formData.expiryDate || undefined,
     };
-    if (editingProduct) {
-      updateProduct(editingProduct.id, cleanData);
-    } else {
-      if (!formData.initialBranchId) {
-        setFormError('Select the branch that will receive the initial stock.');
-        return;
-      }
-      const newProduct: Product = {
-        ...cleanData,
-        id: `prod-${Date.now()}`,
-        isActive: true,
-        createdAt: new Date().toISOString(),
-      };
-      addProduct(newProduct, {
-        branchId: formData.initialBranchId,
-        quantity: snapQty(Number(formData.initialStock)) || 0,
-      });
-    }
 
-    const productId = `prod-${Date.now()}`;
+    const productId = editingProduct?.id ?? `prod-${Date.now()}`;
+
     if (editingProduct) {
       updateProduct(editingProduct.id, cleanData);
     } else {
@@ -325,7 +324,7 @@ export const Products: React.FC = () => {
               </p>
               <div className="flex items-center justify-between mt-2">
                 <span className="font-semibold text-slate-800 dark:text-white text-sm">
-                  {formatCurrency(product.sellingPrice)}
+                  {formatCurrency(getPriceForBranch(product))}
                 </span>
                 <span
                   className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
@@ -526,10 +525,10 @@ export const Products: React.FC = () => {
                       <td className="px-3 md:px-4 py-4">
                         <div className="text-sm">
                           <p className="text-slate-800 dark:text-white whitespace-nowrap">
-                            {formatCurrency(product.sellingPrice)}
+                            {formatCurrency(getPriceForBranch(product))}
                           </p>
                           <p className="text-xs text-slate-500 whitespace-nowrap hidden sm:block">
-                            Cost: {formatCurrency(product.buyingPrice)}
+                            Cost: {formatCurrency(getCostForBranch(product))}
                           </p>
                         </div>
                       </td>

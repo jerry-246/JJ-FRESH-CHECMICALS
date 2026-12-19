@@ -15,6 +15,7 @@ export const Expenses: React.FC = () => {
   const [branchFilter, setBranchFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [monthFilter, setMonthFilter] = useState('');
   const [view, setView] = useState<ViewMode>('list');
   const [formData, setFormData] = useState({
     branchId: currentUser?.branchId || 'branch-1',
@@ -148,10 +149,18 @@ export const Expenses: React.FC = () => {
             </select>
           )}
           <input
+            type="month"
+            value={monthFilter}
+            onChange={(e) => { setMonthFilter(e.target.value); if (e.target.value) setDateFilter(''); }}
+            className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm"
+            title="Filter by month"
+          />
+          <input
             type="date"
             value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
+            onChange={(e) => { setDateFilter(e.target.value); if (e.target.value) setMonthFilter(''); }}
             className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm"
+            title="Filter by exact day"
           />
           <ViewToggle view={view} onChange={setView} className="self-start sm:self-auto" />
         </div>

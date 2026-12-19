@@ -526,10 +526,15 @@ export const api = {
     await runOps([
       { id: opId(), mode: 'upsert', table: 'stock_requests', row: requestToDb(request) },
       { id: opId(), mode: 'delete', table: 'stock_request_items', column: 'request_id', value: request.id },
-      ...request.items.map((i) => ({ id: opId(), mode: 'upsert' as const, table: 'stock_request_items', row: requestItemToDb(request.id, i) })),
+      ...request.items.map((item) => ({ id: opId(), mode: 'upsert' as const, table: 'stock_request_items', row: requestItemToDb(request.id, item) })),
     ]);
   },
-
+  async deleteStockRequest(id: string) {
+    await runOps([
+      { id: opId(), mode: 'delete', table: 'stock_request_items', column: 'request_id', value: id },
+      { id: opId(), mode: 'delete', table: 'stock_requests', column: 'id', value: id },
+    ]);
+  },
   async saveStockAddition(addition: StockAddition) { await runOps([{ id: opId(), mode: 'upsert', table: 'stock_additions', row: additionToDb(addition) }]); },
 
   async saveCashCredit(credit: CashCredit) {

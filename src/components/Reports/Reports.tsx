@@ -171,8 +171,7 @@ export const Reports: React.FC = () => {
         const product = products.find((p) => p.id === productId);
         return { product: product?.name || 'Unknown', ...data };
       })
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 10);
+      .sort((a, b) => b.revenue - a.revenue);
   }, [filteredSales, products]);
 
   const branchPerformance = useMemo(() => {

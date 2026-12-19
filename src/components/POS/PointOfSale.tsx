@@ -421,6 +421,13 @@ export const PointOfSale: React.FC = () => {
     }
   };
 
+  const handleCustomAmount = (value: string) => {
+    const cleaned = value.replace(/[^0-9.]/g, '');
+    if (cleaned === '') { setAmountPaid(0); return; }
+    const num = Number(cleaned);
+    setAmountPaid(Number.isFinite(num) ? num : 0);
+  };
+
   const handleQuickAmount = (amount: number) => {
     setAmountPaid(amount);
   };
@@ -839,10 +846,12 @@ export const PointOfSale: React.FC = () => {
                   Amount Paid
                 </label>
                 <input
-                  type="number"
-                  value={amountPaid}
-                  onChange={(e) => setAmountPaid(Number(e.target.value))}
+                  type="text"
+                  inputMode="numeric"
+                  value={amountPaid === 0 ? '' : String(amountPaid)}
+                  onChange={(e) => handleCustomAmount(e.target.value)}
                   className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-2xl font-bold text-center focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+                  placeholder="0"
                 />
               </div>
 
@@ -1022,7 +1031,7 @@ export const PointOfSale: React.FC = () => {
                   return (
                     <div key={index}>
                       <div className="flex justify-between">
-                        <span className="font-medium">{product?.name}</span>
+                        <span className="font-medium">{product?.name || 'Item'}</span>
                       </div>
                       <div className="flex justify-between text-slate-500">
                         <span>

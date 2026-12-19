@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, X, Package, CheckCircle, XCircle, Clock, Send } from 'lucide-react';
+import { Plus, X, Package, CheckCircle, XCircle, Clock, Send, Trash2 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency } from '../../data/seedData';
 import { StockRequest, StockRequestItem } from '../../types';
@@ -10,7 +10,7 @@ const stockTypes = [
 ];
 
 export const StockRequests: React.FC = () => {
-  const { stockRequests, products, branches, currentUser, createStockRequest } = useStore();
+  const { stockRequests, products, branches, currentUser, createStockRequest, deleteStockRequest } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [error, setError] = useState('');
   const [formData, setFormData] = useState({
@@ -210,9 +210,24 @@ export const StockRequests: React.FC = () => {
                       {new Date(request.createdAt).toLocaleString()}
                     </p>
                   </div>
-                  <p className="text-lg font-bold text-slate-800 dark:text-white">
-                    {formatCurrency(request.totalCost)}
-                  </p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-lg font-bold text-slate-800 dark:text-white">
+                      {formatCurrency(request.totalCost)}
+                    </p>
+                    {isAdmin && (
+                      <button
+                        onClick={() => {
+                          if (window.confirm(`Delete stock request ${request.requestNumber}? This cannot be undone.`)) {
+                            deleteStockRequest(request.id);
+                          }
+                        }}
+                        className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                        title="Delete request"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="bg-slate-50 dark:bg-slate-700/30 rounded-lg p-3 mb-3">

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Check, X, Package, Clock, CheckCircle, XCircle, Plus, Minus } from 'lucide-react';
+import { Check, X, Package, Clock, CheckCircle, XCircle, Plus, Minus, Trash2 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency, snapQty } from '../../data/seedData';
 import { StockRequest, StockAddition } from '../../types';
@@ -18,6 +18,7 @@ export const StockApproval: React.FC = () => {
     addNotification,
     addExpense,
     addAuditLog,
+    deleteStockRequest,
   } = useStore();
   
   const [selectedRequest, setSelectedRequest] = useState<StockRequest | null>(null);
@@ -428,6 +429,15 @@ export const StockApproval: React.FC = () => {
                       >
                         <Package size={14} /> Add Stock
                       </button>
+                      {currentUser?.role === 'admin' && (
+                        <button
+                          onClick={() => { if (window.confirm(`Delete approved request ${request.requestNumber}? This cannot be undone.`)) deleteStockRequest(request.id); }}
+                          className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                          title="Delete request"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

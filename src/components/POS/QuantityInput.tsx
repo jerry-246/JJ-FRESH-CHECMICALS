@@ -11,70 +11,66 @@ interface QuantityInputProps {
 }
 
 /**
- * QuantityInput - A controlled number input that allows free-form typing
- * including intermediate states like "1." or "" while the user is typing.
- * Supports up to 4 decimal places.
+ * QuantityInput - allows free-form typing including intermediate states like "1.".
+ * Uses text+decimal inputMode so mobile keypads allow decimals reliably.
  */
 export const QuantityInput: React.FC<QuantityInputProps> = ({
   value,
   onChange,
   max,
   min = 0,
-  step = 0.0001,
   className = '',
   placeholder = '0',
 }) => {
-  const [localValue, setLocalValue] = useState<string>(value.toString());
+  const [localValue, setLocalValue] = useState<string>(String(value));
+  const [focused, setFocused] = useState(false);
 
-  // Sync local state when external value changes (e.g. +/- buttons clicked)
   useEffect(() => {
-    setLocalValue(value.toString());
-  }, [value]);
+    if (!focused) setLocalValue(String(value));
+  }, [value, focused]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value;
-    setLocalValue(raw);
-
-    // Allow empty or incomplete decimal input while typing
-    if (raw === '' || raw === '.' || raw === '-') {
-      return;
-    }
-
-    const parsed = parseFloat(raw);
-    if (isNaN(parsed)) return;
-
-    // Validate against min/max
+  const commit = (raw: string) => {
+    if (raw === '' || raw === '.' || raw === '-') return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
     if (parsed < min) return;
     if (max !== undefined && parsed > max) return;
+    onChange(parseFloat(parsed.toFixed(4)));
+  };
 
-    // Round to 4 decimal places to avoid floating-point issues
-    const rounded = parseFloat(parsed.toFixed(4));
-    onChange(rounded);
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value.replace(',', '.');
+    // allow only valid decimal typing
+    if (raw !== '' && !/^-?d*.?d*$/.test(raw)) return;
+    setLocalValue(raw);
+    commit(raw);
   };
 
   const handleBlur = () => {
-    // On blur, reset to the valid value if input is empty or invalid
-    if (localValue === '' || localValue === '.' || isNaN(parseFloat(localValue))) {
-      setLocalValue(value.toString());
-    } else {
-      const parsed = parseFloat(localValue);
-      const rounded = parseFloat(parsed.toFixed(4));
-      setLocalValue(rounded.toString());
+    setFocused(false);
+    if (localValue === '' || localValue === '.' || localValue === '-' || !Number.isFinite(Number(localValue))) {
+      setLocalValue(String(value));
+      return;
     }
+    let parsed = parseFloat(localValue);
+    if (max !== undefined && parsed > max) parsed = max;
+    if (parsed < min) parsed = min;
+    const rounded = parseFloat(parsed.toFixed(4));
+    setLocalValue(String(rounded));
+    onChange(rounded);
   };
 
   return (
     <input
-      type="number"
-      min={min}
-      max={max}
-      step={step}
+      type="text"
+      inputMode="decimal"
       value={localValue}
+      onFocus={() => setFocused(true)}
       onChange={handleChange}
       onBlur={handleBlur}
       className={className}
       placeholder={placeholder}
-      title="Supports up to 4 decimal places (e.g. 1.2345)"
+      title="Supports decimals (e.g. 1.5)"
     />
   );
 };

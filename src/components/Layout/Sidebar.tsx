@@ -77,6 +77,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const adminOnlyPages = new Set(['add-stock']);
   const filteredItems = navItems.filter((item) => {
+    if (item.id === 'sales' && currentUser?.role !== 'admin') return false;
     if (adminOnlyPages.has(item.id)) return currentUser?.role === 'admin';
     return !PAGE_PERMISSIONS[item.id] || can(currentUser, PAGE_PERMISSIONS[item.id]);
   });

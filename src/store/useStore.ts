@@ -201,6 +201,7 @@ interface POSState {
   rejectStockRequest: (id: string, rejectedBy: string, reason: string) => void;
   completeStockRequest: (id: string, additions: StockAddition) => void;
   addStockAddition: (addition: StockAddition) => void;
+  deleteStockRequest: (id: string) => void;
 
   // Cash Credits (cash out of the till)
   addCashCredit: (credit: CashCredit) => void;
@@ -1398,6 +1399,16 @@ export const useStore = create<POSState>()((set, get) => ({
       stockAdditions: [addition, ...state.stockAdditions.filter((a) => a.id !== addition.id)],
     }));
     void api.saveStockAddition(addition).catch((err) => reportError(err, 'Save stock addition'));
+  },
+
+  deleteStockRequest: (id) => {
+    const request = get().stockRequests.find((sr) => sr.id === id);
+    if (!request) return;
+    set((state) => ({
+      stockRequests: state.stockRequests.filter((sr) => sr.id !== id),
+    }));
+    notifySuccess(`Stock request ${request.requestNumber} deleted.`, 'Stock Requests');
+    void api.deleteStockRequest(id).catch((err) => reportError(err, 'Delete stock request'));
   },
 
   // ===== Cash Credits (cash taken out of the till) =====

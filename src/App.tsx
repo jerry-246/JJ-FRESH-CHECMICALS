@@ -87,6 +87,10 @@ function App() {
     if (activePage === 'add-stock' && currentUser?.role !== 'admin') {
       return <AccessDenied onHome={() => setActivePage('dashboard')} />;
     }
+    // Sales reps should not access full sales history window.
+    if (activePage === 'sales' && currentUser?.role !== 'admin') {
+      return <AccessDenied onHome={() => setActivePage('dashboard')} />;
+    }
     const pagePerm = PAGE_PERMISSIONS[activePage];
     if (pagePerm && !can(currentUser, pagePerm)) {
       return <AccessDenied onHome={() => setActivePage('dashboard')} />;

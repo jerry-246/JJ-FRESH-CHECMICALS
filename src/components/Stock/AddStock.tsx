@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, ShieldAlert } from 'lucide-react';
+import { Plus, ShieldAlert, X, Receipt } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { formatCurrency, formatQuantity, snapQty } from '../../data/seedData';
 import { FormError } from '../ui/FormError';
@@ -9,7 +9,6 @@ export const AddStock: React.FC = () => {
     products,
     branches,
     branchStocks,
-
     stockAdditions,
     currentUser,
     updateBranchStock,
@@ -25,6 +24,7 @@ export const AddStock: React.FC = () => {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [selectedReceiptId, setSelectedReceiptId] = useState<string | null>(null);
 
   const isAdmin = currentUser?.role === 'admin';
 
@@ -40,7 +40,8 @@ export const AddStock: React.FC = () => {
   );
   const currentStock = stockRow?.quantity || 0;
   const parsedQuantity = snapQty(Number(quantity) || 0);
-  const parsedUnitCost = Number(unitCost) || 0;
+  const effectiveUnitCost = unitCost === '' ? (selectedProduct?.buyingPrice || 0) : (Number(unitCost) || 0);
+  const parsedUnitCost = effectiveUnitCost;
   const totalCost = Math.round(parsedQuantity * parsedUnitCost);
   const projectedStock = snapQty(currentStock + parsedQuantity);
 
@@ -48,8 +49,10 @@ export const AddStock: React.FC = () => {
     return stockAdditions
       .filter((addition) => !branchId || addition.branchId === branchId)
       .sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || ''))
-      .slice(0, 5);
+      .slice(0, 10);
   }, [stockAdditions, branchId]);
+
+  const selectedReceipt = recentAdditions.find((a) => a.id === selectedReceiptId) || stockAdditions.find((a) => a.id === selectedReceiptId) || null;
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -302,7 +305,12 @@ export const AddStock: React.FC = () => {
               }).join(', ');
               const source = addition.requestId === 'manual' ? 'Manual add' : `Request ${addition.requestId}`;
               return (
-                <div key={addition.id} className="p-4 flex flex-wrap items-start justify-between gap-3">
+                <button
+                  key={addition.id}
+                  type="button"
+                  onClick={() => setSelectedReceiptId(addition.id)}
+                  className="w-full text-left p-4 flex flex-wrap items-start justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-700/30"
+                >
                   <div className="min-w-0">
                     <p className="font-medium text-slate-800 dark:text-white">{names || 'Stock addition'}</p>
                     <p className="text-xs text-slate-500 mt-0.5">
@@ -311,14 +319,66 @@ export const AddStock: React.FC = () => {
                   </div>
                   <div className="text-right">
                     <p className="font-semibold text-red-600">-{formatCurrency(addition.totalCost || 0)}</p>
-                    <p className="text-xs text-slate-500">Cash deducted</p>
+                    <p className="text-xs text-emerald-600 mt-0.5 inline-flex items-center gap-1"><Receipt size={12} /> View receipt</p>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
         )}
       </div>
+
+      {selectedReceipt && (
+        <div className="fixed inset-0 bg-black/50 z-50 overflow-y-auto flex items-start justify-center p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-lg my-auto">
+            <div className="p-4 md:p-6 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-800 dark:text-white">Stock Purchase Receipt</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Admin-only record. Cost deducted from cash at hand.</p>
+              </div>
+              <button onClick={() => setSelectedReceiptId(null)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                <X size={20} className="text-slate-400" />
+              </button>
+            </div>
+            <div className="p-4 md:p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div><p className="text-slate-500">Receipt ID</p><p className="font-medium text-slate-800 dark:text-white break-all">{selectedReceipt.id}</p></div>
+                <div><p className="text-slate-500">Date</p><p className="font-medium text-slate-800 dark:text-white">{new Date(selectedReceipt.addedAt).toLocaleString()}</p></div>
+                <div><p className="text-slate-500">Branch</p><p className="font-medium text-slate-800 dark:text-white">{branches.find((b) => b.id === selectedReceipt.branchId)?.name || selectedReceipt.branchId}</p></div>
+                <div><p className="text-slate-500">Source</p><p className="font-medium text-slate-800 dark:text-white">{selectedReceipt.requestId === 'manual' ? 'Manual stock add' : `Approved request ${selectedReceipt.requestId}`}</p></div>
+              </div>
+
+              <div className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
+                <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-700/50 text-xs font-medium text-slate-500 uppercase">
+                  <div className="col-span-5">Item</div>
+                  <div className="col-span-2 text-right">Qty</div>
+                  <div className="col-span-2 text-right">Unit cost</div>
+                  <div className="col-span-3 text-right">Line cost</div>
+                </div>
+                <div className="divide-y divide-slate-200 dark:divide-slate-700">
+                  {selectedReceipt.items.map((item, idx) => {
+                    const product = products.find((p) => p.id === item.productId);
+                    const line = (Number(item.quantity) || 0) * (Number(item.unitCost) || 0);
+                    return (
+                      <div key={idx} className="grid grid-cols-12 gap-2 px-3 py-2 text-sm">
+                        <div className="col-span-5 text-slate-800 dark:text-white">{product?.name || item.productId}</div>
+                        <div className="col-span-2 text-right text-slate-600 dark:text-slate-300">{formatQuantity(item.quantity)}</div>
+                        <div className="col-span-2 text-right text-slate-600 dark:text-slate-300">{formatCurrency(item.unitCost)}</div>
+                        <div className="col-span-3 text-right font-medium text-slate-800 dark:text-white">{formatCurrency(line)}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="bg-red-50 dark:bg-red-900/20 rounded-lg p-3 flex items-center justify-between">
+                <span className="text-sm font-medium text-red-700 dark:text-red-400">Total stock cost (deducted from cash at hand)</span>
+                <span className="text-lg font-bold text-red-700 dark:text-red-400">{formatCurrency(selectedReceipt.totalCost || 0)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

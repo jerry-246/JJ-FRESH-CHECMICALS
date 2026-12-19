@@ -37,8 +37,10 @@ export const QuantityInput: React.FC<QuantityInputProps> = ({
   };
 
   const commit = (raw: string) => {
+    // Don't commit intermediate decimal states (e.g. "1.", "0.") so users can type 1.5/0.5.
+    if (raw === '' || raw === '-' || raw === '.' || raw.endsWith('.')) return;
     const v = normalize(raw);
-    if (v === '' || v === '.' || v === '-' || v === '-0.') return;
+    if (v === '' || v === '-' || v === '-0.') return;
     const parsed = Number(v);
     if (!Number.isFinite(parsed)) return;
     if (parsed < min) return;
@@ -56,8 +58,17 @@ export const QuantityInput: React.FC<QuantityInputProps> = ({
 
   const handleBlur = () => {
     setFocused(false);
-    const v = normalize(localValue);
-    if (v === '' || v === '.' || v === '-' || !Number.isFinite(Number(v))) {
+    const raw = localValue.replace(',', '.');
+    const v = normalize(raw);
+    if (v === '' || v === '.' || v === '-' || v.endsWith('.') || !Number.isFinite(Number(v))) {
+      // If user left an intermediate value, normalize it if possible; otherwise restore.
+      if (v.endsWith('.') && Number.isFinite(Number(v.slice(0, -1)))) {
+        const parsed = parseFloat(v.slice(0, -1));
+        const rounded = parseFloat(Math.min(max ?? parsed, Math.max(min, parsed)).toFixed(4));
+        setLocalValue(String(rounded));
+        onChange(rounded);
+        return;
+      }
       setLocalValue(String(value));
       return;
     }

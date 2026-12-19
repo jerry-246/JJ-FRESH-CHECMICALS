@@ -265,21 +265,18 @@ export const PointOfSale: React.FC = () => {
   };
 
   const setQuantityDirectly = (productId: string, value: string) => {
+    // QuantityInput already parses/validates; treat value as the exact desired quantity.
     const stock = getStock(productId);
-    // Allow empty input while typing - don't update if not a valid number yet
-    if (value === '' || value === '.') return;
-    const additional = parseFloat(value);
-    if (isNaN(additional) || additional <= 0) return;
-    setCart(
-      cart.map((item) =>
-        item.product.id === productId
-          ? {
-              ...item,
-              quantity: parseFloat(
-                Math.min(item.quantity + additional, stock).toFixed(4)
-              ),
-            }
-          : item
+    const qty = parseFloat(value);
+    if (isNaN(qty)) return;
+    if (qty <= 0) {
+      removeFromCart(productId);
+      return;
+    }
+    const clamped = parseFloat(Math.min(qty, stock).toFixed(4));
+    setCart((prev) =>
+      prev.map((item) =>
+        item.product.id === productId ? { ...item, quantity: clamped } : item
       )
     );
   };

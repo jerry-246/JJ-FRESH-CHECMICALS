@@ -37,14 +37,34 @@ export const Expenses: React.FC = () => {
     return expenses.filter((expense) => {
       const matchesBranch = branchFilter === 'all' || expense.branchId === branchFilter;
       const matchesDate = !dateFilter || expense.date === dateFilter;
+      const expenseMonth = (expense.date || '').slice(0, 7);
+      const matchesMonth = !monthFilter || expenseMonth === monthFilter;
       const matchesUserBranch = isAdmin || expense.branchId === currentUser?.branchId;
       const matchesSearch =
         !term ||
         expense.description.toLowerCase().includes(term) ||
         expense.category.toLowerCase().includes(term);
-      return matchesBranch && matchesDate && matchesUserBranch && matchesSearch;
+      return matchesBranch && matchesDate && matchesMonth && matchesUserBranch && matchesSearch;
     }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [expenses, branchFilter, dateFilter, isAdmin, currentUser, searchTerm]);
+  }, [expenses, branchFilter, dateFilter, monthFilter, isAdmin, currentUser, searchTerm]);
+
+  const availableMonths = useMemo(() => {
+    const keys = new Set<string>();
+    expenses.forEach((expense) => {
+      const matchesBranch = branchFilter === 'all' || expense.branchId === branchFilter;
+      const matchesUserBranch = isAdmin || expense.branchId === currentUser?.branchId;
+      if (!matchesBranch || !matchesUserBranch) return;
+      const key = (expense.date || '').slice(0, 7);
+      if (key) keys.add(key);
+    });
+    return Array.from(keys).sort().reverse();
+  }, [expenses, branchFilter, isAdmin, currentUser]);
+
+  const monthLabel = (key: string) => {
+    const [y, m] = key.split('-').map(Number);
+    if (!y || !m) return key;
+    return new Date(y, m - 1, 1).toLocaleDateString('en-UG', { month: 'long', year: 'numeric' });
+  };
 
   const totalExpenses = useMemo(() => {
     return filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
@@ -164,6 +184,33 @@ export const Expenses: React.FC = () => {
           />
           <ViewToggle view={view} onChange={setView} className="self-start sm:self-auto" />
         </div>
+        {availableMonths.length > 0 && (
+          <div className="flex flex-wrap gap-2 mt-3">
+            <button
+              onClick={() => setMonthFilter('')}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                !monthFilter
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
+              }`}
+            >
+              All months
+            </button>
+            {availableMonths.map((key) => (
+              <button
+                key={key}
+                onClick={() => { setMonthFilter(key); setDateFilter(''); }}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                  monthFilter === key
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
+                }`}
+              >
+                {monthLabel(key)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {view === 'grid' && (

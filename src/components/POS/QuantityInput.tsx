@@ -11,8 +11,8 @@ interface QuantityInputProps {
 }
 
 /**
- * QuantityInput - allows free-form typing including intermediate states like "1.".
- * Uses text+decimal inputMode so mobile keypads allow decimals reliably.
+ * QuantityInput - allows free-form typing including intermediate states like "." and "1.".
+ * Uses text+decimal inputMode so mobile/web keypads allow decimals reliably.
  */
 export const QuantityInput: React.FC<QuantityInputProps> = ({
   value,
@@ -29,9 +29,17 @@ export const QuantityInput: React.FC<QuantityInputProps> = ({
     if (!focused) setLocalValue(String(value));
   }, [value, focused]);
 
+  const normalize = (raw: string) => {
+    let v = raw.replace(',', '.').trim();
+    if (v.startsWith('.')) v = '0' + v;
+    if (v.startsWith('-.')) v = '-0' + v.slice(1);
+    return v;
+  };
+
   const commit = (raw: string) => {
-    if (raw === '' || raw === '.' || raw === '-') return;
-    const parsed = Number(raw);
+    const v = normalize(raw);
+    if (v === '' || v === '.' || v === '-' || v === '-0.') return;
+    const parsed = Number(v);
     if (!Number.isFinite(parsed)) return;
     if (parsed < min) return;
     if (max !== undefined && parsed > max) return;
@@ -40,19 +48,20 @@ export const QuantityInput: React.FC<QuantityInputProps> = ({
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(',', '.');
-    // allow only valid decimal typing
-    if (raw !== '' && !/^-?d*.?d*$/.test(raw)) return;
+    // allow only valid decimal typing (including ".", "0.", ".5")
+    if (raw !== '' && !/^-?\d*\.?\d*$/.test(raw)) return;
     setLocalValue(raw);
     commit(raw);
   };
 
   const handleBlur = () => {
     setFocused(false);
-    if (localValue === '' || localValue === '.' || localValue === '-' || !Number.isFinite(Number(localValue))) {
+    const v = normalize(localValue);
+    if (v === '' || v === '.' || v === '-' || !Number.isFinite(Number(v))) {
       setLocalValue(String(value));
       return;
     }
-    let parsed = parseFloat(localValue);
+    let parsed = parseFloat(v);
     if (max !== undefined && parsed > max) parsed = max;
     if (parsed < min) parsed = min;
     const rounded = parseFloat(parsed.toFixed(4));
@@ -70,7 +79,7 @@ export const QuantityInput: React.FC<QuantityInputProps> = ({
       onBlur={handleBlur}
       className={className}
       placeholder={placeholder}
-      title="Supports decimals (e.g. 1.5)"
+      title="Supports decimals (e.g. 0.5, 1.25)"
     />
   );
 };

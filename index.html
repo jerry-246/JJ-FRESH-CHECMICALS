@@ -8,14 +8,68 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="JJ Fresh POS" />
-    <meta name="description" content="JJ Fresh Chemicals POS and inventory application" />
+    <title>JJ Fresh Chemicals - POS & Inventory System</title>
+    <meta name="description" content="JJ Fresh Chemicals point of sale and inventory system for managing sales, stock, branches, expenses, credit sales, and business reports." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://jj-fresh-checmicals.vercel.app/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="JJ Fresh Chemicals" />
+    <meta property="og:title" content="JJ Fresh Chemicals - POS & Inventory System" />
+    <meta property="og:description" content="Point of sale and inventory system for JJ Fresh Chemicals: sales, stock, branches, expenses, credit sales, and reports." />
+    <meta property="og:url" content="https://jj-fresh-checmicals.vercel.app/" />
+    <meta property="og:image" content="https://jj-fresh-checmicals.vercel.app/icons/icon-1024.png" />
+    <meta property="og:image:width" content="1024" />
+    <meta property="og:image:height" content="1024" />
+    <meta property="og:image:alt" content="JJ Fresh Chemicals logo" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="JJ Fresh Chemicals - POS & Inventory System" />
+    <meta name="twitter:description" content="Point of sale and inventory system for JJ Fresh Chemicals." />
+    <meta name="twitter:image" content="https://jj-fresh-checmicals.vercel.app/icons/icon-1024.png" />
+
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
-    <link rel="apple-touch-icon" href="/icons/icon.svg" />
-    <title>JJ Fresh Chemicals - POS & Inventory System</title>
+    <link rel="icon" type="image/png" sizes="1024x1024" href="/icons/icon-1024.png" />
+    <link rel="apple-touch-icon" href="/icons/icon-1024.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://jj-fresh-checmicals.vercel.app/#organization",
+            "name": "JJ Fresh Chemicals",
+            "url": "https://jj-fresh-checmicals.vercel.app/",
+            "logo": "https://jj-fresh-checmicals.vercel.app/icons/icon-1024.png"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://jj-fresh-checmicals.vercel.app/#website",
+            "name": "JJ Fresh Chemicals",
+            "url": "https://jj-fresh-checmicals.vercel.app/",
+            "publisher": { "@id": "https://jj-fresh-checmicals.vercel.app/#organization" }
+          },
+          {
+            "@type": "WebApplication",
+            "name": "JJ Fresh Chemicals POS & Inventory System",
+            "url": "https://jj-fresh-checmicals.vercel.app/",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web, Android",
+            "publisher": { "@id": "https://jj-fresh-checmicals.vercel.app/#organization" }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main>
+        <h1>JJ Fresh Chemicals</h1>
+        <p>Point of sale and inventory system for JJ Fresh Chemicals. Manage sales, stock, branches, expenses, credit sales, and business reports.</p>
+        <noscript>Please enable JavaScript to use the JJ Fresh Chemicals POS.</noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

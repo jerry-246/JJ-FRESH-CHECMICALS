@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /*?page=
+
+Sitemap: https://jj-fresh-checmicals.vercel.app/sitemap.xml
